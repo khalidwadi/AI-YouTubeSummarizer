@@ -168,6 +168,13 @@ const TRANSLATIONS = {
     saveRecord: 'Save Record',
     deleteRecord: 'Delete Record',
     previewVideo: 'Preview Video',
+    aboutApp: 'About the App',
+    toolsAndIntegrations: 'Tools & Integrations',
+    voiceRecorderDesc: 'Record and transcribe meetings or voice notes instantly.',
+    videoSummarizerDesc: 'Get short & detailed summaries with metadata extraction.',
+    translatorDesc: 'Translate any text between 15+ languages instantly.',
+    ttsDesc: "Listen to summaries with the lifelike 'Kore' voice.",
+    aboutDesc: 'AI YouTube Summarizer is an advanced productivity tool built to transform how you consume video content. By leveraging Google\'s Gemini 3 Flash model, we process video transcripts and generate comprehensive summaries, key points, and educational explanations in seconds.'
   },
   ar: {
     appTitle: 'ملخص يوتيوب',
@@ -257,6 +264,13 @@ const TRANSLATIONS = {
     saveRecord: 'حفظ السجل',
     deleteRecord: 'حذف السجل',
     previewVideo: 'معاينة الفيديو',
+    aboutApp: 'عن التطبيق',
+    toolsAndIntegrations: 'الأدوات والتكامل',
+    voiceRecorderDesc: 'سجل وحول الاجتماعات أو الملاحظات الصوتية إلى نص فوراً.',
+    videoSummarizerDesc: 'احصل على ملخصات مختصرة ومفصلة مع استخراج البيانات الوصفية.',
+    translatorDesc: 'ترجم أي نص بين أكثر من 15 لغة فوراً.',
+    ttsDesc: "استمع إلى الملخصات بصوت 'Kore' الطبيعي.",
+    aboutDesc: 'ملخص يوتيوب بالذكاء الاصطناعي هو أداة إنتاجية متقدمة مصممة لتحويل كيفية استهلاك محتوى الفيديو. من خلال الاستفادة من نموذج Gemini 3 Flash من Google، نقوم بمعالجة نصوص الفيديو وإنشاء ملخصات شاملة ونقاط رئيسية وشروحات تعليمية في ثوانٍ.'
   }
 };
 
@@ -1279,12 +1293,15 @@ const Dashboard = ({ user, initialData, initialUrl }: any) => {
   };
 
   const playSummaryAudio = async () => {
-    // Prioritize Short and Detailed summary outputs for TTS
+    // Prioritize Short and Detailed summary outputs for TTS as requested
     let textToRead = '';
+    
     if (activeTab === 'Detailed') {
         textToRead = summary?.summary.detailed || '';
+    } else if (activeTab === 'Short') {
+        textToRead = summary?.summary.short || '';
     } else {
-        // Default to Short summary for 'Short' tab and as a fallback for others
+        // Fallback to Short summary if on other tabs, or stick to current tab if it was short/detailed
         textToRead = summary?.summary.short || '';
     }
 
@@ -1896,6 +1913,16 @@ const AppContent = () => {
 
       </div>
 
+      {/* About App Section */}
+      <div className="py-20 bg-white dark:bg-dark border-t border-gray-200 dark:border-white/5" id="about">
+          <div className="max-w-4xl mx-auto px-6 text-center">
+              <h2 className="text-3xl font-display font-bold mb-8">{t('aboutApp')}</h2>
+              <p className="text-lg text-gray-600 dark:text-gray-300 leading-relaxed mb-6">
+                 {t('aboutDesc')}
+              </p>
+          </div>
+      </div>
+
       {/* Features Grid */}
       <div className="py-20 bg-gray-50 dark:bg-white/5">
         <div className="max-w-7xl mx-auto px-6">
@@ -1924,8 +1951,40 @@ const AppContent = () => {
         </div>
       </div>
 
+      {/* Tools & Integrations Section */}
+      <div className="py-20 bg-white dark:bg-dark border-t border-gray-200 dark:border-white/5" id="tools">
+          <div className="max-w-7xl mx-auto px-6">
+              <div className="text-center mb-16">
+                  <h2 className="text-3xl font-display font-bold mb-4">{t('toolsAndIntegrations')}</h2>
+                  <p className="text-gray-500">A suite of powerful AI tools at your fingertips.</p>
+              </div>
+              <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+                  <Card className="text-center hover:scale-105 transition-transform cursor-pointer hover:border-primary/50">
+                      <FileText size={40} className="mx-auto text-primary mb-4"/>
+                      <h3 className="font-bold mb-2">Video Summarizer</h3>
+                      <p className="text-xs text-gray-500">{t('videoSummarizerDesc')}</p>
+                  </Card>
+                  <Card className="text-center hover:scale-105 transition-transform cursor-pointer hover:border-accent/50">
+                      <Languages size={40} className="mx-auto text-accent mb-4"/>
+                      <h3 className="font-bold mb-2">Universal Translator</h3>
+                      <p className="text-xs text-gray-500">{t('translatorDesc')}</p>
+                  </Card>
+                  <Card className="text-center hover:scale-105 transition-transform cursor-pointer hover:border-red-500/50">
+                      <Mic size={40} className="mx-auto text-red-500 mb-4"/>
+                      <h3 className="font-bold mb-2">Voice Recorder</h3>
+                      <p className="text-xs text-gray-500">{t('voiceRecorderDesc')}</p>
+                  </Card>
+                   <Card className="text-center hover:scale-105 transition-transform cursor-pointer hover:border-green-500/50">
+                      <Volume2 size={40} className="mx-auto text-green-500 mb-4"/>
+                      <h3 className="font-bold mb-2">Text-to-Speech</h3>
+                      <p className="text-xs text-gray-500">{t('ttsDesc')}</p>
+                  </Card>
+              </div>
+          </div>
+      </div>
+
       {/* How To Use */}
-      <div className="py-20 border-t border-gray-200 dark:border-white/5">
+      <div className="py-20 bg-gray-50 dark:bg-white/5">
           <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-2 gap-12 items-center">
               <div>
                   <h2 className="text-3xl font-display font-bold mb-6">{t('howToUse')}</h2>
@@ -1961,7 +2020,7 @@ const AppContent = () => {
       </div>
 
       {/* Use Cases */}
-      <div className="py-20 bg-gray-50 dark:bg-white/5">
+      <div className="py-20 bg-white dark:bg-dark">
           <div className="max-w-4xl mx-auto px-6 text-center">
               <h2 className="text-3xl font-display font-bold mb-12">{t('useCases')}</h2>
               <div className="grid md:grid-cols-2 gap-6">
