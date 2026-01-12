@@ -21,6 +21,8 @@ import {
   setDoc, 
   deleteDoc, 
   getDoc,
+  updateDoc,
+  increment,
   serverTimestamp
 } from "firebase/firestore";
 import { 
@@ -91,7 +93,8 @@ import {
   Radio,
   Loader2,
   Crown,
-  Lock
+  Lock,
+  Coins
 } from 'lucide-react';
 
 // --- Firebase Configuration ---
@@ -228,8 +231,8 @@ const TRANSLATIONS = {
     mostPopular: 'Most Popular',
     planFree: 'Free',
     planPro: 'Pro',
-    freeFeatures: 'Basic extraction, 5 summaries/day, Standard support',
-    proFeatures: 'Unlimited extraction, Deep analysis, Priority support, Ad-free, API Access',
+    freeFeatures: '10 Credits/day, Basic extraction, Standard support',
+    proFeatures: '1000 Credits/mo, Deep analysis, Priority support, Ad-free, API Access',
     currentPlan: 'Current Plan',
     upgradeToPro: 'Upgrade to Pro',
     startTrial: 'Start 7-Day Free Trial',
@@ -247,7 +250,11 @@ const TRANSLATIONS = {
     prioritySupport: 'Priority Support',
     firebaseConfigError: 'Firebase not configured. Check console.',
     loginToSave: 'Login to save history',
-    sources: 'Sources'
+    sources: 'Sources',
+    credits: 'Credits',
+    noCredits: 'No Credits Remaining',
+    upgradeForCredits: 'Upgrade to continue using AI features.',
+    processing: 'Processing...'
   },
   ar: {
     appTitle: 'ملخص يوتيوب',
@@ -371,7 +378,11 @@ const TRANSLATIONS = {
     prioritySupport: 'دعم ذو أولوية',
     firebaseConfigError: 'لم يتم تكوين Firebase. تحقق من وحدة التحكم.',
     loginToSave: 'سجل الدخول لحفظ السجل',
-    sources: 'المصادر'
+    sources: 'المصادر',
+    credits: 'رصيد',
+    noCredits: 'نفذ الرصيد',
+    upgradeForCredits: 'قم بالترقية لمتابعة استخدام الميزات.',
+    processing: 'جاري المعالجة...'
   }
 };
 
@@ -402,9 +413,11 @@ const useAppContext = () => useContext(AppContext);
 interface UserProfile {
   id: string; // This will map to Firebase uid
   email: string;
-  plan: 'Free' | 'Pro';
+  plan: 'Free' | 'Pro' | 'Unlimited';
   isAdmin: boolean;
   photoURL?: string;
+  credits: number;
+  totalRequests: number;
 }
 
 interface SummaryData {
@@ -653,6 +666,22 @@ const Sidebar = ({ currentView, setView, user, setUser, onLogin }: any) => {
       {/* User & Settings */}
       <div className="p-4 border-t border-gray-200 dark:border-white/5 space-y-4">
         
+        {/* Credits Badge */}
+        {user && (
+           <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 flex justify-between items-center group cursor-default">
+              <div className="flex items-center gap-2">
+                  <Coins className="text-yellow-500 w-5 h-5 drop-shadow-sm" />
+                  <div>
+                      <div className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('credits')}</div>
+                      <div className="text-lg font-display font-bold text-gray-800 dark:text-white">{user.credits}</div>
+                  </div>
+              </div>
+              <Button variant="ghost" onClick={() => setView('subscription')} className="!p-1.5 hover:bg-primary/10 rounded-full" title={t('upgrade')}>
+                  <PlusCircle size={16} className="text-primary"/>
+              </Button>
+           </div>
+        )}
+
         {/* Toggles */}
         <div className="flex gap-2">
           <button 
@@ -711,130 +740,83 @@ const Sidebar = ({ currentView, setView, user, setUser, onLogin }: any) => {
 const SubscriptionView = ({ user, setUser, setView }: any) => {
     const { t, lang } = useAppContext();
     const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
-    const [showPayment, setShowPayment] = useState(false);
-    const [paymentMethod, setPaymentMethod] = useState<'card' | 'paypal'>('card');
     const [processing, setProcessing] = useState(false);
 
     const plans = [
         {
             name: t('planFree'),
             price: 0,
-            period: billingCycle === 'monthly' ? '/mo' : '/yr',
+            credits: 10,
+            period: '/day',
             features: [t('freeFeatures').split(',')[0], t('freeFeatures').split(',')[1], t('freeFeatures').split(',')[2]],
             active: user?.plan === 'Free',
             icon: User,
+            buttonText: 'Current Plan',
+            action: () => {}
         },
         {
             name: t('planPro'),
-            price: billingCycle === 'monthly' ? 9.99 : 99.99,
+            price: billingCycle === 'monthly' ? 10 : 100,
+            credits: 1000,
             period: billingCycle === 'monthly' ? '/mo' : '/yr',
-            features: [t('unlimitedAccess'), t('advancedAI'), t('fastProcessing'), t('prioritySupport'), 'API Access'],
+            features: [t('proFeatures').split(',')[0], t('proFeatures').split(',')[1], t('proFeatures').split(',')[2], 'Priority Support', 'API Access'],
             active: user?.plan === 'Pro',
             highlight: true,
             icon: Crown,
-            onUpgrade: () => setShowPayment(true)
+            buttonText: 'Upgrade to Pro',
+            action: () => handleStripeCheckout('price_pro_id')
+        },
+        {
+            name: 'Unlimited',
+            price: billingCycle === 'monthly' ? 25 : 250,
+            credits: 'Unlimited',
+            period: billingCycle === 'monthly' ? '/mo' : '/yr',
+            features: ['Unlimited Credits', 'Fair usage policy', '24/7 Support', 'Early access to features', 'Commercial License'],
+            active: user?.plan === 'Unlimited',
+            icon: Shield,
+            buttonText: 'Get Unlimited',
+            action: () => handleStripeCheckout('price_unlimited_id')
         }
     ];
 
-    const handlePayment = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const handleStripeCheckout = async (priceId: string) => {
+        if (!user) return alert("Please login first.");
         setProcessing(true);
+        
         try {
-            // Mock payment processing
+            // NOTE: In a real implementation, you would call a Cloud Function here.
+            // Example:
+            // const checkoutSession = await createCheckoutSession({ priceId });
+            // window.location.href = checkoutSession.url;
+
+            // Simulating Cloud Function Call for Stripe Checkout
             await new Promise(resolve => setTimeout(resolve, 1500));
             
-            if (user && db) {
-                // Update Firestore
-                await setDoc(doc(db, "users", user.id), {
-                    plan: 'Pro'
-                }, { merge: true });
-                
-                // Optimistic UI Update
-                setUser({ ...user, plan: 'Pro' });
-                alert("Upgrade Successful! Welcome to Pro.");
-                setShowPayment(false);
-            } else {
-                alert("Please login to upgrade.");
+            // Simulating Success for Demo Purposes (This logic normally happens via Stripe Webhook -> Firestore)
+            const planName = priceId === 'price_unlimited_id' ? 'Unlimited' : 'Pro';
+            const creditsToAdd = priceId === 'price_unlimited_id' ? 999999 : 1000;
+
+            if (db) {
+               await updateDoc(doc(db, "users", user.id), {
+                   plan: planName,
+                   credits: creditsToAdd
+               });
+               // Optimistic update
+               setUser({ ...user, plan: planName, credits: creditsToAdd });
+               alert(`Successfully upgraded to ${planName}!`);
+               setView('dashboard');
             }
+
         } catch (error) {
-            console.error("Payment failed", error);
-            alert("Payment failed. Please try again.");
+            console.error("Checkout failed", error);
+            alert("Checkout failed. Please try again.");
         } finally {
             setProcessing(false);
         }
     };
 
-    if (showPayment) {
-        return (
-            <div className="p-6 max-w-3xl mx-auto space-y-6">
-                <Button variant="ghost" onClick={() => setShowPayment(false)} className="mb-4">
-                    <ArrowRightLeft className="mr-2 h-4 w-4 rotate-180" /> {t('backToPlans')}
-                </Button>
-                
-                <Card className="max-w-xl mx-auto border border-primary/20">
-                    <div className="flex items-center justify-between mb-8 border-b border-gray-200 dark:border-white/10 pb-4">
-                         <h2 className="text-2xl font-bold font-display text-gray-800 dark:text-white flex items-center gap-2">
-                             <Shield className="text-green-500"/> {t('paymentSecure')}
-                         </h2>
-                         <div className="text-xl font-bold text-primary">
-                             {billingCycle === 'monthly' ? '$9.99' : '$99.99'} <span className="text-sm text-gray-500 font-normal">{billingCycle === 'monthly' ? '/mo' : '/yr'}</span>
-                         </div>
-                    </div>
-
-                    <div className="flex gap-4 mb-8">
-                        <button 
-                            onClick={() => setPaymentMethod('card')}
-                            className={`flex-1 py-3 px-4 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${paymentMethod === 'card' ? 'border-primary bg-primary/10 text-primary' : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 text-gray-500'}`}
-                        >
-                            <CreditCard size={20}/> {t('payWithCard')}
-                        </button>
-                        <button 
-                            onClick={() => setPaymentMethod('paypal')}
-                            className={`flex-1 py-3 px-4 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${paymentMethod === 'paypal' ? 'border-[#0070BA] bg-[#0070BA]/10 text-[#0070BA]' : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 text-gray-500'}`}
-                        >
-                            <span className="italic font-serif font-black">PayPal</span> {t('payWithPaypal')}
-                        </button>
-                    </div>
-
-                    {paymentMethod === 'card' ? (
-                        <form onSubmit={handlePayment} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">{t('cardNumber')}</label>
-                                <div className="relative">
-                                    <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18}/>
-                                    <input required type="text" placeholder="0000 0000 0000 0000" className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 pl-10 pr-4 focus:outline-none focus:border-primary text-gray-800 dark:text-white" />
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">{t('expiry')}</label>
-                                    <input required type="text" placeholder="MM/YY" className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 px-4 focus:outline-none focus:border-primary text-gray-800 dark:text-white" />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">{t('cvc')}</label>
-                                    <input required type="text" placeholder="123" className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 px-4 focus:outline-none focus:border-primary text-gray-800 dark:text-white" />
-                                </div>
-                            </div>
-                            <Button type="submit" disabled={processing} className="w-full mt-6 py-4 text-lg shadow-xl">
-                                {processing ? <Loader2 className="animate-spin mr-2"/> : <Lock className="mr-2" size={18}/>}
-                                {processing ? 'Processing...' : `${t('payNow')} ${billingCycle === 'monthly' ? '$9.99' : '$99.99'}`}
-                            </Button>
-                        </form>
-                    ) : (
-                        <div className="text-center py-8">
-                            <p className="text-gray-500 mb-6">You will be redirected to PayPal to complete your purchase securely.</p>
-                            <Button onClick={handlePayment} className="w-full bg-[#0070BA] hover:bg-[#003087] border-none">
-                                {processing ? <Loader2 className="animate-spin mr-2"/> : 'PayPal Checkout'}
-                            </Button>
-                        </div>
-                    )}
-                </Card>
-            </div>
-        );
-    }
-
     return (
-        <div className="p-6 max-w-5xl mx-auto space-y-8">
+        <div className="p-6 max-w-6xl mx-auto space-y-8">
             <div className="text-center mb-12">
                 <h1 className="text-4xl font-display font-bold text-gray-800 dark:text-white mb-4">{t('choosePlan')}</h1>
                 <p className="text-gray-500 dark:text-gray-400 max-w-lg mx-auto mb-8">Unlock the full power of AI summarization with our Pro plan. Unlimited summaries, advanced models, and more.</p>
@@ -861,7 +843,7 @@ const SubscriptionView = ({ user, setUser, setView }: any) => {
                 </div>
             </div>
 
-            <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+            <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto">
                 {plans.map((plan) => (
                     <div key={plan.name} className={`relative rounded-2xl p-8 transition-all duration-300 ${plan.highlight ? 'bg-gradient-to-br from-primary/10 to-accent/10 border-2 border-primary shadow-xl scale-105 z-10' : 'bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10'}`}>
                         {plan.highlight && (
@@ -886,6 +868,9 @@ const SubscriptionView = ({ user, setUser, setView }: any) => {
                             <span className="text-4xl font-bold text-gray-900 dark:text-white">${plan.price}</span>
                             <span className="text-gray-500">{plan.period}</span>
                         </div>
+                        <div className="mb-6 text-sm font-bold text-primary bg-primary/10 inline-block px-3 py-1 rounded-lg">
+                            {typeof plan.credits === 'number' ? `${plan.credits} Credits / period` : plan.credits}
+                        </div>
 
                         <ul className="space-y-4 mb-8">
                             {plan.features.map((feature, i) => (
@@ -896,23 +881,24 @@ const SubscriptionView = ({ user, setUser, setView }: any) => {
                             ))}
                         </ul>
 
-                        {plan.active ? (
-                            <Button variant="outline" className="w-full pointer-events-none opacity-50">Active</Button>
-                        ) : (
-                            <Button 
-                                onClick={plan.onUpgrade} 
-                                variant={plan.highlight ? 'primary' : 'outline'} 
-                                className="w-full py-4 text-lg"
-                            >
-                                {plan.highlight ? t('startTrial') : 'Downgrade'}
-                            </Button>
-                        )}
+                        <Button 
+                            onClick={plan.action} 
+                            disabled={plan.active || processing}
+                            variant={plan.highlight ? 'primary' : 'outline'} 
+                            className="w-full py-4 text-lg"
+                        >
+                            {processing && plan.highlight ? <Loader2 className="animate-spin mr-2"/> : null}
+                            {plan.active ? 'Active' : plan.buttonText}
+                        </Button>
                     </div>
                 ))}
             </div>
             
-            <div className="text-center pt-8 border-t border-gray-200 dark:border-white/10">
-                 <p className="text-sm text-gray-500">Secure payment via Stripe & PayPal. Cancel anytime.</p>
+            <div className="text-center pt-8 border-t border-gray-200 dark:border-white/10 mt-8">
+                 <p className="text-sm text-gray-500 flex items-center justify-center gap-2">
+                     <Lock size={14}/> 
+                     Secured by Stripe. Cancel anytime.
+                 </p>
                  <div className="flex justify-center gap-4 mt-4 opacity-50 grayscale hover:grayscale-0 transition-all">
                       <CreditCard/> <span className="font-bold text-gray-400">VISA</span> <span className="font-bold text-gray-400">Mastercard</span> <span className="font-bold text-gray-400 italic font-serif">PayPal</span>
                  </div>
@@ -1540,7 +1526,7 @@ const Footer = () => {
     );
 };
 
-const Dashboard = ({ user, initialData, initialUrl }: any) => {
+const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
     const { t } = useAppContext();
     const [url, setUrl] = useState(initialUrl || '');
     const [loading, setLoading] = useState(false);
@@ -1552,6 +1538,27 @@ const Dashboard = ({ user, initialData, initialUrl }: any) => {
     const handleExtract = async () => {
          const videoId = getYouTubeID(url);
          if(!videoId) return alert("Invalid URL");
+         
+         // --- CREDIT CHECK LOGIC ---
+         if (user && db) {
+            // Re-fetch latest user data to ensure credit count is accurate (preventing stale state)
+            const userRef = doc(db, "users", user.id);
+            const userSnap = await getDoc(userRef);
+            if (userSnap.exists()) {
+                const userData = userSnap.data();
+                if (userData.credits <= 0) {
+                    alert(t('noCredits') + "\n" + t('upgradeForCredits'));
+                    setView('subscription');
+                    return;
+                }
+            }
+         } else if (!user) {
+            // For Guest users, we can either allow limited uses via LocalStorage or force login
+            // For this architecture, we force login for consistent tracking
+            alert("Please login to use AI features.");
+            return;
+         }
+
          setLoading(true);
          
          try {
@@ -1577,6 +1584,7 @@ const Dashboard = ({ user, initialData, initialUrl }: any) => {
               - metadata: { title, channel, views, publishDate, length, videoId: "${videoId}" }
             `;
             
+            // Note: In Production, this call moves to a Cloud Function (generateAIResponse) to hide the API Key
             const response = await ai.models.generateContent({
                 model: 'gemini-3-flash-preview',
                 contents: prompt,
@@ -1603,12 +1611,20 @@ const Dashboard = ({ user, initialData, initialUrl }: any) => {
             };
             setData(summaryData);
             
-            // Save to Firestore if user is logged in
+            // --- DEDUCT CREDIT & SAVE HISTORY ---
             if (user && db) {
                 try {
+                    // 1. Save History
                     await addDoc(collection(db, "users", user.id, "history"), summaryData);
+                    
+                    // 2. Deduct Credit (Atomic Increment)
+                    const userRef = doc(db, "users", user.id);
+                    await updateDoc(userRef, {
+                        credits: increment(-1),
+                        totalRequests: increment(1)
+                    });
                 } catch (e) {
-                    console.error("Failed to save history to DB", e);
+                    console.error("Failed to update credits/history", e);
                 }
             } else {
                 // Fallback local storage
@@ -1755,38 +1771,47 @@ const AppContent = () => {
           if (firebaseUser) {
               // Get User Profile from Firestore to know Plan/Admin status
               const userDocRef = doc(db, "users", firebaseUser.uid);
-              const userSnap = await getDoc(userDocRef);
               
-              if (userSnap.exists()) {
-                  const userData = userSnap.data();
-                  setUser({
-                      id: firebaseUser.uid,
-                      email: firebaseUser.email || '',
-                      plan: userData.plan || 'Free',
-                      isAdmin: userData.isAdmin || false,
-                      photoURL: firebaseUser.photoURL || undefined
-                  });
-              } else {
-                  // New User - Create default profile
-                  const newUser: UserProfile = {
-                      id: firebaseUser.uid,
-                      email: firebaseUser.email || '',
-                      plan: 'Free',
-                      isAdmin: false,
-                      photoURL: firebaseUser.photoURL || undefined
-                  };
-                  await setDoc(userDocRef, {
-                      email: newUser.email,
-                      plan: newUser.plan,
-                      isAdmin: newUser.isAdmin,
-                      createdAt: serverTimestamp()
-                  });
-                  setUser(newUser);
-              }
+              // Use onSnapshot for real-time credit updates
+              const unsubUser = onSnapshot(userDocRef, async (docSnap) => {
+                  if (docSnap.exists()) {
+                      const userData = docSnap.data();
+                      setUser({
+                          id: firebaseUser.uid,
+                          email: firebaseUser.email || '',
+                          plan: userData.plan || 'Free',
+                          isAdmin: userData.isAdmin || false,
+                          photoURL: firebaseUser.photoURL || undefined,
+                          credits: userData.credits ?? 10,
+                          totalRequests: userData.totalRequests ?? 0
+                      });
+                  } else {
+                      // New User - Create default profile
+                      const newUser: UserProfile = {
+                          id: firebaseUser.uid,
+                          email: firebaseUser.email || '',
+                          plan: 'Free',
+                          isAdmin: false,
+                          photoURL: firebaseUser.photoURL || undefined,
+                          credits: 10, // Default 10 Credits
+                          totalRequests: 0
+                      };
+                      await setDoc(userDocRef, {
+                          email: newUser.email,
+                          plan: newUser.plan,
+                          isAdmin: newUser.isAdmin,
+                          credits: newUser.credits,
+                          totalRequests: newUser.totalRequests,
+                          createdAt: serverTimestamp()
+                      });
+                      setUser(newUser);
+                  }
+              });
+              
               if (view === 'landing') setView('dashboard');
+              return () => unsubUser(); // Clean up listener when auth state changes (conceptually)
           } else {
               setUser(null);
-              // if (view !== 'landing') setView('landing'); // Optional: force redirect on logout
           }
       });
       return () => unsubscribe();
@@ -2053,7 +2078,7 @@ const AppContent = () => {
        <Sidebar currentView={view} setView={setView} user={user} setUser={setUser} onLogin={handleLogin} />
        
        <main className="flex-1 overflow-y-auto relative">
-          {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} />}
+          {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} setView={setView} />}
           {view === 'recorder' && <RecorderView user={user} />}
           {view === 'history' && <HistoryView onLoadSummary={handleLoadSummary} user={user} />}
           {view === 'bulk' && <BulkExtractView />}
