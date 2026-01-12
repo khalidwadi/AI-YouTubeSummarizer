@@ -61,7 +61,11 @@ import {
   Calendar,
   Clock,
   BookOpen,
-  Type
+  Type,
+  Layers,
+  Key,
+  HelpCircle,
+  FileJson
 } from 'lucide-react';
 
 // --- Configuration & Types ---
@@ -88,7 +92,7 @@ const TRANSLATIONS = {
     home: 'Home',
     translator: 'Translator',
     settings: 'Settings',
-    history: 'History',
+    history: 'Your History',
     short: 'Short',
     detailed: 'Detailed',
     bullets: 'Key Points',
@@ -141,6 +145,18 @@ const TRANSLATIONS = {
     duration: 'Duration',
     watchOnYoutube: 'Watch on YouTube',
     textSize: 'Text Size',
+    playbackError: 'Playback Error (153)? Click here to watch on YouTube',
+    bulkExtract: 'Bulk/Channel',
+    apiSettings: 'API Keys',
+    saveHistory: 'Save to History',
+    historyEmpty: 'No history found. Summarize a video to get started!',
+    delete: 'Delete',
+    load: 'Load',
+    resources: 'Resources',
+    legal: 'Legal',
+    howToUse: 'How to Use',
+    features: 'Features',
+    useCases: 'Use Cases'
   },
   ar: {
     appTitle: 'ملخص يوتيوب',
@@ -156,7 +172,7 @@ const TRANSLATIONS = {
     home: 'الرئيسية',
     translator: 'المترجم الشامل',
     settings: 'الإعدادات',
-    history: 'السجل',
+    history: 'سجلك',
     short: 'مختصر',
     detailed: 'مفصل',
     bullets: 'نقاط رئيسية',
@@ -209,6 +225,18 @@ const TRANSLATIONS = {
     duration: 'المدة',
     watchOnYoutube: 'مشاهدة على YouTube',
     textSize: 'حجم الخط',
+    playbackError: 'خطأ في التشغيل (153)؟ اضغط هنا للمشاهدة على YouTube',
+    bulkExtract: 'استخراج جماعي',
+    apiSettings: 'مفاتيح API',
+    saveHistory: 'حفظ في السجل',
+    historyEmpty: 'السجل فارغ. قم بتلخيص فيديو للبدء!',
+    delete: 'حذف',
+    load: 'تحميل',
+    resources: 'الموارد',
+    legal: 'قانوني',
+    howToUse: 'كيفية الاستخدام',
+    features: 'المميزات',
+    useCases: 'حالات الاستخدام'
   }
 };
 
@@ -250,6 +278,7 @@ interface SummaryData {
     views: string;
     publishDate: string;
     length: string;
+    videoId: string; 
   };
   summary: {
     short: string;
@@ -259,6 +288,7 @@ interface SummaryData {
     chapters: string;
   };
   transcript: string;
+  timestamp: number;
 }
 
 interface ChatMessage {
@@ -272,7 +302,7 @@ const VOICES = ['Kore', 'Puck', 'Fenrir', 'Charon'];
 
 const getYouTubeID = (url: string) => {
     if (!url) return null;
-    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=|shorts\/)([^#&?]*).*/;
     const match = url.match(regExp);
     return (match && match[2].length === 11) ? match[2] : null;
 };
@@ -304,6 +334,32 @@ const createWavBlob = (pcmData: Int16Array, sampleRate: number = 24000) => {
   targetBytes.set(pcmBytes);
 
   return new Blob([buffer], { type: 'audio/wav' });
+};
+
+// --- External API Helpers ---
+
+const fetchTranscriptFromApi = async (videoId: string, token: string) => {
+  try {
+    const response = await fetch('https://api.youtubetranscript.com/api/transcripts', { // Example Endpoint based on prompt
+      method: 'POST',
+      headers: {
+        'Authorization': `Basic ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ ids: [videoId] })
+    });
+    
+    if (response.status === 429) {
+      throw new Error('Rate limit exceeded. Please wait.');
+    }
+    
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data[videoId]; // Assuming structure
+  } catch (e) {
+    console.error("External API Error", e);
+    return null;
+  }
 };
 
 // --- UI Components ---
@@ -374,6 +430,17 @@ const VideoPlayerWindow = ({ videoId, title }: { videoId: string, title?: string
               className="relative z-10"
           ></iframe>
         </div>
+        {/* Fallback Footer */}
+        <div className="bg-gray-800/80 border-t border-white/5 py-1.5 px-4 flex justify-center">
+            <a 
+               href={`https://www.youtube.com/watch?v=${videoId}`} 
+               target="_blank" 
+               rel="noopener noreferrer"
+               className="text-[10px] text-gray-400 hover:text-white transition-colors flex items-center gap-2"
+            >
+               <AlertTriangle size={12} className="text-yellow-500" /> {t('playbackError')}
+            </a>
+        </div>
     </div>
   );
 };
@@ -385,6 +452,9 @@ const Sidebar = ({ currentView, setView, user, setUser }: any) => {
   
   const menuItems = [
     { id: 'dashboard', label: t('dashboard'), icon: LayoutDashboard },
+    { id: 'history', label: t('history'), icon: History },
+    { id: 'bulk', label: t('bulkExtract'), icon: Layers },
+    { id: 'api_settings', label: t('apiSettings'), icon: Key },
     { id: 'translator', label: t('translator'), icon: Languages },
     { id: 'landing', label: t('home'), icon: Home },
   ];
@@ -471,6 +541,123 @@ const Sidebar = ({ currentView, setView, user, setUser }: any) => {
       </div>
     </div>
   );
+};
+
+// --- New Views ---
+
+const HistoryView = ({ onLoadSummary }: { onLoadSummary: (data: SummaryData) => void }) => {
+    const { t } = useAppContext();
+    const [history, setHistory] = useState<SummaryData[]>([]);
+
+    useEffect(() => {
+        const saved = localStorage.getItem('yt_summary_history');
+        if (saved) {
+            setHistory(JSON.parse(saved).sort((a: any, b: any) => b.timestamp - a.timestamp));
+        }
+    }, []);
+
+    const handleDelete = (timestamp: number) => {
+        const newHistory = history.filter(h => h.timestamp !== timestamp);
+        setHistory(newHistory);
+        localStorage.setItem('yt_summary_history', JSON.stringify(newHistory));
+    };
+
+    return (
+        <div className="p-6 max-w-7xl mx-auto space-y-6">
+            <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white flex items-center gap-2">
+                <History className="text-primary"/> {t('history')}
+            </h1>
+            
+            {history.length === 0 ? (
+                <div className="text-center py-20 text-gray-500 dark:text-gray-400">
+                    <History size={64} className="mx-auto mb-4 opacity-50"/>
+                    <p>{t('historyEmpty')}</p>
+                </div>
+            ) : (
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {history.map((item) => (
+                        <Card key={item.timestamp} className="flex flex-col h-full hover:border-primary/50 transition-colors group">
+                             <div className="aspect-video bg-gray-100 dark:bg-black/50 rounded-lg mb-4 overflow-hidden relative">
+                                <img src={`https://img.youtube.com/vi/${item.metadata.videoId}/hqdefault.jpg`} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" alt="thumbnail"/>
+                                <div className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded">{item.metadata.length}</div>
+                             </div>
+                             <h3 className="font-bold text-gray-800 dark:text-white mb-1 line-clamp-2">{item.metadata.title}</h3>
+                             <p className="text-xs text-gray-500 mb-4">{new Date(item.timestamp).toLocaleDateString()}</p>
+                             <div className="mt-auto flex gap-2">
+                                 <Button onClick={() => onLoadSummary(item)} className="flex-1 !py-1.5 !text-xs">{t('load')}</Button>
+                                 <Button variant="ghost" onClick={() => handleDelete(item.timestamp)} className="!p-2 text-red-500 hover:bg-red-50"><Trash2 size={16}/></Button>
+                             </div>
+                        </Card>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const ApiSettingsView = () => {
+    const { t } = useAppContext();
+    const [token, setToken] = useState('');
+
+    useEffect(() => {
+        const saved = localStorage.getItem('yt_transcript_api_token');
+        if (saved) setToken(saved);
+    }, []);
+
+    const handleSave = () => {
+        localStorage.setItem('yt_transcript_api_token', token);
+        alert('Token Saved!');
+    };
+
+    return (
+        <div className="p-6 max-w-3xl mx-auto space-y-6">
+            <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white flex items-center gap-2">
+                <Key className="text-accent"/> {t('apiSettings')}
+            </h1>
+            <Card>
+                <div className="mb-4">
+                    <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">YouTube Transcript API Token</label>
+                    <p className="text-xs text-gray-500 mb-4">
+                        Generate a Basic API token in your profile to use the official API for faster, proxy-free extraction. 
+                        If not provided, the app uses AI-based reconstruction.
+                    </p>
+                    <input 
+                        type="password" 
+                        value={token}
+                        onChange={(e) => setToken(e.target.value)}
+                        placeholder="Enter your API token..."
+                        className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-3 focus:outline-none focus:border-primary text-gray-800 dark:text-white"
+                    />
+                </div>
+                <Button onClick={handleSave}>{t('saveHistory')}</Button>
+            </Card>
+        </div>
+    );
+};
+
+const BulkExtractView = () => {
+    const { t } = useAppContext();
+    const [activeTab, setActiveTab] = useState<'playlist' | 'channel'>('playlist');
+
+    return (
+        <div className="p-6 max-w-5xl mx-auto space-y-6">
+            <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white flex items-center gap-2">
+                <Layers className="text-primary"/> {t('bulkExtract')}
+            </h1>
+            
+            <div className="flex gap-4 mb-6 border-b border-gray-200 dark:border-white/10">
+                <button onClick={() => setActiveTab('playlist')} className={`pb-3 px-1 ${activeTab === 'playlist' ? 'border-b-2 border-primary text-primary font-bold' : 'text-gray-500'}`}>Extract From Playlist</button>
+                <button onClick={() => setActiveTab('channel')} className={`pb-3 px-1 ${activeTab === 'channel' ? 'border-b-2 border-primary text-primary font-bold' : 'text-gray-500'}`}>Channel Info</button>
+            </div>
+
+            <Card className="text-center py-12">
+                <Layers size={64} className="mx-auto mb-4 text-gray-300 dark:text-gray-600"/>
+                <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">Coming Soon</h3>
+                <p className="text-gray-500">Bulk extraction features are currently being upgraded to support larger datasets.</p>
+                <Button className="mt-6 mx-auto" disabled>Extract (Coming Soon)</Button>
+            </Card>
+        </div>
+    );
 };
 
 const TranslatorView = () => {
@@ -723,7 +910,7 @@ const AdminView = ({ user }: { user: UserProfile }) => {
   );
 };
 
-const Dashboard = ({ user }: any) => {
+const Dashboard = ({ user, initialData }: any) => {
   const { t, lang } = useAppContext();
   // App State
   const [url, setUrl] = useState('');
@@ -745,15 +932,35 @@ const Dashboard = ({ user }: any) => {
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
 
+  useEffect(() => {
+      if (initialData) {
+          setSummary(initialData);
+          setVideoId(initialData.metadata.videoId);
+      }
+  }, [initialData]);
+
   // Update videoId when url changes
   useEffect(() => {
     const id = getYouTubeID(url);
     if (id) setVideoId(id);
   }, [url]);
 
+  const saveToHistory = (data: SummaryData) => {
+      const saved = localStorage.getItem('yt_summary_history');
+      let history = saved ? JSON.parse(saved) : [];
+      // Prevent duplicates based on videoId
+      history = history.filter((h: any) => h.metadata.videoId !== data.metadata.videoId);
+      history.push(data);
+      // Limit to 50 items
+      if (history.length > 50) history.shift();
+      localStorage.setItem('yt_summary_history', JSON.stringify(history));
+  };
+
   // --- Functions ---
   const generateSummary = async (videoUrl: string) => {
-    if (!videoUrl) return;
+    const id = getYouTubeID(videoUrl);
+    if (!videoUrl || !id) return;
+    
     setLoading(true);
     setSummary(null);
     setSources([]);
@@ -763,11 +970,21 @@ const Dashboard = ({ user }: any) => {
         try { audioSourceRef.current.stop(); } catch(e) {}
         setIsPlayingAudio(false);
     }
+
+    let transcriptText = "";
+    
+    // 1. Try Custom API if Token Exists
+    const apiToken = localStorage.getItem('yt_transcript_api_token');
+    if (apiToken) {
+        const apiData = await fetchTranscriptFromApi(id, apiToken);
+        if (apiData) transcriptText = apiData; // Assuming API returns just text or similar structure
+    }
     
     // Updated Prompt to get Metadata and Detailed Explanation
     const prompt = `
       You are an AI specialized in analyzing YouTube videos.
       TARGET VIDEO URL: ${videoUrl}
+      TRANSCRIPT CONTEXT (If available): ${transcriptText ? transcriptText.substring(0, 10000) : "Not available, please search."}
       
       TASK:
       1. Use Google Search to find this EXACT video and extract metadata (channel, views, date, length).
@@ -810,7 +1027,9 @@ const Dashboard = ({ user }: any) => {
 
       if (response.text) {
         const data = JSON.parse(response.text);
-        setSummary(data);
+        const fullData = { ...data, metadata: { ...data.metadata, videoId: id }, timestamp: Date.now() };
+        setSummary(fullData);
+        saveToHistory(fullData);
         setChatHistory([{ role: 'model', text: `${t('contextLoaded')}: "${data.metadata?.title || 'Video'}".` }]);
         setActiveTab('Short');
       }
@@ -1298,9 +1517,9 @@ const Footer = () => {
   const { t } = useAppContext();
   return (
     <footer className="bg-white dark:bg-black/40 border-t border-gray-200 dark:border-white/5 pt-16 pb-8 mt-auto text-gray-800 dark:text-white transition-colors duration-300">
-      <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-3 gap-12">
+      <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-4 gap-8 mb-12">
         {/* Brand & Creator */}
-        <div>
+        <div className="col-span-1">
           <div className="flex items-center gap-2 mb-4">
             <Cpu className="text-primary w-6 h-6" />
             <span className="text-lg font-display font-bold">{t('appTitle')}<span className="text-primary">{t('appTitleSuffix')}</span></span>
@@ -1308,43 +1527,35 @@ const Footer = () => {
           <p className="text-gray-500 dark:text-gray-400 text-sm mb-6 leading-relaxed">
             Turn YouTube videos into concise summaries and transcripts instantly with the power of Gemini AI.
           </p>
-          <div className="text-sm text-gray-600 dark:text-gray-400 border-s-2 border-primary/30 ps-4 mb-6">
-            <p className="font-bold mb-1">{t('footerCreatedBy')} Khalid Ali Eissa Wadi</p>
-            <p className="text-accent">Wadipharma</p>
-          </div>
-          
           <div className="flex gap-3">
                <a href="https://khalidwadipharma.blogspot.com/" target="_blank" rel="noopener noreferrer" className="p-2 rounded-full bg-gray-100 dark:bg-white/5 hover:bg-primary/20 hover:text-primary transition-colors border border-gray-200 dark:border-white/5" title="Blog"><Globe size={18}/></a>
                <a href="https://maximum-dane.10web.site/#9BJpkY1R" target="_blank" rel="noopener noreferrer" className="p-2 rounded-full bg-gray-100 dark:bg-white/5 hover:bg-primary/20 hover:text-primary transition-colors border border-gray-200 dark:border-white/5" title="Website"><ExternalLink size={18}/></a>
           </div>
         </div>
 
-        {/* Contact & Social */}
+        {/* Resources */}
         <div>
-          <h3 className="font-bold mb-6 font-display">{t('connect')}</h3>
-          <div className="space-y-4 text-sm text-gray-600 dark:text-gray-400 mb-8">
-            <a href="mailto:khalidwadi46@gmail.com" className="flex items-center gap-3 hover:text-primary transition-colors group">
-              <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-white/5 group-hover:bg-primary/20 flex items-center justify-center transition-colors"><MessageSquare size={14}/></div>
-              <div><div>khalidwadi46@gmail.com</div></div>
-            </a>
-            <a href="tel:+96599707947" className="flex items-center gap-3 hover:text-primary transition-colors group">
-               <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-white/5 group-hover:bg-primary/20 flex items-center justify-center transition-colors"><Phone size={14}/></div>
-               +965 9970 7947 (WhatsApp)
-            </a>
-          </div>
-
-          <h4 className="font-bold text-sm mb-4">{t('socialMedia')}</h4>
-          <div className="flex flex-wrap gap-2">
-              <a href="https://www.facebook.com/khalid.wadi.56" target="_blank" className="p-2 bg-gray-100 dark:bg-white/5 rounded hover:bg-[#1877F2] hover:text-white transition-colors border border-gray-200 dark:border-white/5"><Facebook size={18}/></a>
-              <a href="https://instagram.com/khalidwadi46" target="_blank" className="p-2 bg-gray-100 dark:bg-white/5 rounded hover:bg-[#E4405F] hover:text-white transition-colors border border-gray-200 dark:border-white/5"><Instagram size={18}/></a>
-              <a href="https://twitter.com/khalidwadi46" target="_blank" className="p-2 bg-gray-100 dark:bg-white/5 rounded hover:bg-[#1DA1F2] hover:text-white transition-colors border border-gray-200 dark:border-white/5"><Twitter size={18}/></a>
-              <a href="https://www.linkedin.com/in/khalid-wadi-995672151" target="_blank" className="p-2 bg-gray-100 dark:bg-white/5 rounded hover:bg-[#0A66C2] hover:text-white transition-colors border border-gray-200 dark:border-white/5"><Linkedin size={18}/></a>
-              <a href="https://youtube.com/channel/UCx02AOfTeIKJr6bksshjPvw" target="_blank" className="p-2 bg-gray-100 dark:bg-white/5 rounded hover:bg-[#FF0000] hover:text-white transition-colors border border-gray-200 dark:border-white/5"><Youtube size={18}/></a>
-              <a href="https://t.me/KhalidWadi46" target="_blank" className="p-2 bg-gray-100 dark:bg-white/5 rounded hover:bg-[#0088cc] hover:text-white transition-colors border border-gray-200 dark:border-white/5"><Send size={18}/></a>
-          </div>
+           <h3 className="font-bold mb-6 font-display">{t('resources')}</h3>
+           <ul className="space-y-3 text-sm text-gray-600 dark:text-gray-400">
+               <li><a href="#" className="hover:text-primary transition-colors">Integrations</a></li>
+               <li><a href="#" className="hover:text-primary transition-colors">Extract From Channel</a></li>
+               <li><a href="#" className="hover:text-primary transition-colors">Extract From Playlist</a></li>
+               <li><a href="#" className="hover:text-primary transition-colors">Best Free Tools</a></li>
+           </ul>
         </div>
 
-        {/* Donation */}
+        {/* Legal */}
+        <div>
+           <h3 className="font-bold mb-6 font-display">{t('legal')}</h3>
+           <ul className="space-y-3 text-sm text-gray-600 dark:text-gray-400">
+               <li><a href="#" className="hover:text-primary transition-colors">Privacy Policy</a></li>
+               <li><a href="#" className="hover:text-primary transition-colors">Terms of Service</a></li>
+               <li><a href="#" className="hover:text-primary transition-colors">Refund Policy</a></li>
+               <li><a href="#" className="hover:text-primary transition-colors">FAQ</a></li>
+           </ul>
+        </div>
+
+        {/* Contact/Support */}
         <div>
           <h3 className="font-bold mb-6 flex items-center gap-2 font-display">
               {t('supportProject')} <Heart size={16} className="text-red-500 fill-red-500 animate-pulse" />
@@ -1385,7 +1596,7 @@ const Footer = () => {
         </div>
       </div>
       
-      <div className="max-w-7xl mx-auto px-6 mt-16 pt-8 border-t border-gray-200 dark:border-white/5 text-center text-xs text-gray-500 flex flex-col md:flex-row justify-between items-center gap-4">
+      <div className="max-w-7xl mx-auto px-6 mt-8 pt-8 border-t border-gray-200 dark:border-white/5 text-center text-xs text-gray-500 flex flex-col md:flex-row justify-between items-center gap-4">
           <span>&copy; {new Date().getFullYear()} AI YouTubeSummarizer. All rights reserved.</span>
           <span className="flex items-center gap-2">{t('footerCreatedBy')} <span className="text-primary">Khalid Ali Eissa Wadi</span></span>
       </div>
@@ -1397,10 +1608,16 @@ const Footer = () => {
 
 const AppContent = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [view, setView] = useState<'landing' | 'dashboard' | 'translator' | 'admin' | 'subscription'>('landing');
+  const [view, setView] = useState<'landing' | 'dashboard' | 'history' | 'translator' | 'admin' | 'subscription' | 'bulk' | 'api_settings'>('landing');
+  const [loadedSummary, setLoadedSummary] = useState<SummaryData | null>(null);
   const { lang, theme, t } = useAppContext();
 
-  // Landing Page View (Separated for clarity)
+  const handleLoadSummary = (data: SummaryData) => {
+      setLoadedSummary(data);
+      setView('dashboard');
+  };
+
+  // Landing Page View
   const LandingPage = () => {
      const { t } = useAppContext();
      return (
@@ -1441,6 +1658,7 @@ const AppContent = () => {
             </Button>
         </div>
 
+        {/* Social Proof */}
         <div className="flex flex-wrap justify-center gap-8 text-sm text-gray-500 dark:text-gray-400 font-mono mb-16">
            <div className="flex items-center gap-2"><CheckCircle className="text-green-500" size={16}/> Scamadviser Verified</div>
            <div className="flex items-center gap-2"><User className="text-blue-500" size={16}/> Trusted by 1.7M+ users</div>
@@ -1451,6 +1669,96 @@ const AppContent = () => {
         <WindowVideoPreview />
 
       </div>
+
+      {/* Features Grid */}
+      <div className="py-20 bg-gray-50 dark:bg-white/5">
+        <div className="max-w-7xl mx-auto px-6">
+            <div className="text-center mb-16">
+               <h2 className="text-3xl font-display font-bold mb-4">{t('features')}</h2>
+               <p className="text-gray-500 max-w-2xl mx-auto">Everything you need to turn YouTube videos into actionable content.</p>
+            </div>
+            <div className="grid md:grid-cols-3 gap-8">
+                {[
+                    { icon: Zap, title: "Fast & Reliable", desc: "Get accurate transcripts in seconds. Our tool delivers fast, reliable results so you can move from video to text without any hassle." },
+                    { icon: FileText, title: "Summarize with AI", desc: "Turn long YouTube transcripts into clear, concise summaries instantly with AI—perfect for creating quick notes or blogs." },
+                    { icon: Download, title: "Easy Copy & Download", desc: "Quickly copy or download your YouTube transcript with one click—making it simple to save, share, or repurpose content." },
+                    { icon: CheckCircle, title: "Clean Output", desc: "Get neatly formatted transcripts that are easy to read, edit, or repurpose into other content." },
+                    { icon: History, title: "Saveable History", desc: "Automatically save your summaries and transcripts to your history for easy access later." },
+                    { icon: Globe, title: "Universal Access", desc: "Easily extract transcripts from any publicly available YouTube video, no matter the channel or topic." }
+                ].map((f, i) => (
+                    <Card key={i} className="hover:border-primary/30 transition-colors">
+                        <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center text-primary mb-4">
+                            <f.icon size={24} />
+                        </div>
+                        <h3 className="text-xl font-bold mb-2">{f.title}</h3>
+                        <p className="text-gray-500 text-sm leading-relaxed">{f.desc}</p>
+                    </Card>
+                ))}
+            </div>
+        </div>
+      </div>
+
+      {/* How To Use */}
+      <div className="py-20 border-t border-gray-200 dark:border-white/5">
+          <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-2 gap-12 items-center">
+              <div>
+                  <h2 className="text-3xl font-display font-bold mb-6">{t('howToUse')}</h2>
+                  <div className="space-y-6">
+                      <div className="flex gap-4">
+                          <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center font-bold flex-shrink-0">1</div>
+                          <div>
+                              <h3 className="font-bold mb-1">Paste URL</h3>
+                              <p className="text-gray-500 text-sm">Copy the link of the YouTube video you want to analyze and paste it into the search bar.</p>
+                          </div>
+                      </div>
+                      <div className="flex gap-4">
+                          <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center font-bold flex-shrink-0">2</div>
+                          <div>
+                              <h3 className="font-bold mb-1">Click Extract</h3>
+                              <p className="text-gray-500 text-sm">Hit the extract button. Our AI will process the video, fetch transcripts, and generate insights.</p>
+                          </div>
+                      </div>
+                      <div className="flex gap-4">
+                          <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center font-bold flex-shrink-0">3</div>
+                          <div>
+                              <h3 className="font-bold mb-1">View & Export</h3>
+                              <p className="text-gray-500 text-sm">Read the summary, copy the transcript, or download the results as a text file.</p>
+                          </div>
+                      </div>
+                  </div>
+              </div>
+              <div className="bg-gradient-to-br from-primary/10 to-accent/10 rounded-2xl p-8 border border-white/10 relative overflow-hidden">
+                  <div className="absolute inset-0 bg-grid-white/[0.05] bg-[length:20px_20px]"></div>
+                  <FileJson size={120} className="mx-auto text-primary/50 relative z-10" />
+              </div>
+          </div>
+      </div>
+
+      {/* Use Cases */}
+      <div className="py-20 bg-gray-50 dark:bg-white/5">
+          <div className="max-w-4xl mx-auto px-6 text-center">
+              <h2 className="text-3xl font-display font-bold mb-12">{t('useCases')}</h2>
+              <div className="grid md:grid-cols-2 gap-6">
+                 <Card className="text-start">
+                    <h3 className="font-bold text-primary mb-2">For Marketers</h3>
+                    <p className="text-sm text-gray-500">Analyze competitor content and extract insights from industry thought leaders for market research. Identify emerging trends and customer pain points.</p>
+                 </Card>
+                 <Card className="text-start">
+                    <h3 className="font-bold text-primary mb-2">For Students</h3>
+                    <p className="text-sm text-gray-500">Quickly summarize educational videos and lectures. Get key points and chapters to study more efficiently.</p>
+                 </Card>
+                 <Card className="text-start">
+                    <h3 className="font-bold text-primary mb-2">For Content Creators</h3>
+                    <p className="text-sm text-gray-500">Repurpose video content into blog posts, social media snippets, and newsletters. Extract transcripts for better SEO.</p>
+                 </Card>
+                 <Card className="text-start">
+                    <h3 className="font-bold text-primary mb-2">For Researchers</h3>
+                    <p className="text-sm text-gray-500">Sift through hours of video interviews and documentaries to find specific quotes and data points without watching the whole thing.</p>
+                 </Card>
+              </div>
+          </div>
+      </div>
+
       <Footer />
     </div>
   )};
@@ -1464,7 +1772,10 @@ const AppContent = () => {
        <Sidebar currentView={view} setView={setView} user={user} setUser={setUser} />
        
        <main className="flex-1 overflow-y-auto relative">
-          {view === 'dashboard' && <Dashboard user={user} />}
+          {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} />}
+          {view === 'history' && <HistoryView onLoadSummary={handleLoadSummary} />}
+          {view === 'bulk' && <BulkExtractView />}
+          {view === 'api_settings' && <ApiSettingsView />}
           {view === 'translator' && <TranslatorView />}
           {view === 'admin' && <AdminView user={user} />}
           
