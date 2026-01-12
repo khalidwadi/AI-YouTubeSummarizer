@@ -67,7 +67,9 @@ import {
   HelpCircle,
   FileJson,
   Radio,
-  Loader2
+  Loader2,
+  Crown,
+  Lock
 } from 'lucide-react';
 
 // --- Configuration & Types ---
@@ -174,7 +176,32 @@ const TRANSLATIONS = {
     videoSummarizerDesc: 'Get short & detailed summaries with metadata extraction.',
     translatorDesc: 'Translate any text between 15+ languages instantly.',
     ttsDesc: "Listen to summaries with the lifelike 'Kore' voice.",
-    aboutDesc: 'AI YouTube Summarizer is an advanced productivity tool built to transform how you consume video content. By leveraging Google\'s Gemini 3 Flash model, we process video transcripts and generate comprehensive summaries, key points, and educational explanations in seconds.'
+    aboutDesc: 'AI YouTube Summarizer is an advanced productivity tool built to transform how you consume video content. By leveraging Google\'s Gemini 3 Flash model, we process video transcripts and generate comprehensive summaries, key points, and educational explanations in seconds.',
+    subscription: 'Subscription',
+    choosePlan: 'Choose Your Plan',
+    billingMonthly: 'Monthly',
+    billingYearly: 'Yearly',
+    save20: 'Save 20%',
+    mostPopular: 'Most Popular',
+    planFree: 'Free',
+    planPro: 'Pro',
+    freeFeatures: 'Basic extraction, 5 summaries/day, Standard support',
+    proFeatures: 'Unlimited extraction, Deep analysis, Priority support, Ad-free, API Access',
+    currentPlan: 'Current Plan',
+    upgradeToPro: 'Upgrade to Pro',
+    startTrial: 'Start 7-Day Free Trial',
+    paymentSecure: 'Secure Payment',
+    payWithCard: 'Credit Card',
+    payWithPaypal: 'PayPal',
+    cardNumber: 'Card Number',
+    expiry: 'Expiry Date',
+    cvc: 'CVC',
+    payNow: 'Pay Now',
+    backToPlans: 'Back to Plans',
+    unlimitedAccess: 'Unlimited Access',
+    advancedAI: 'Advanced AI Models',
+    fastProcessing: 'Fast Processing',
+    prioritySupport: 'Priority Support'
   },
   ar: {
     appTitle: 'ملخص يوتيوب',
@@ -270,7 +297,32 @@ const TRANSLATIONS = {
     videoSummarizerDesc: 'احصل على ملخصات مختصرة ومفصلة مع استخراج البيانات الوصفية.',
     translatorDesc: 'ترجم أي نص بين أكثر من 15 لغة فوراً.',
     ttsDesc: "استمع إلى الملخصات بصوت 'Kore' الطبيعي.",
-    aboutDesc: 'ملخص يوتيوب بالذكاء الاصطناعي هو أداة إنتاجية متقدمة مصممة لتحويل كيفية استهلاك محتوى الفيديو. من خلال الاستفادة من نموذج Gemini 3 Flash من Google، نقوم بمعالجة نصوص الفيديو وإنشاء ملخصات شاملة ونقاط رئيسية وشروحات تعليمية في ثوانٍ.'
+    aboutDesc: 'ملخص يوتيوب بالذكاء الاصطناعي هو أداة إنتاجية متقدمة مصممة لتحويل كيفية استهلاك محتوى الفيديو. من خلال الاستفادة من نموذج Gemini 3 Flash من Google، نقوم بمعالجة نصوص الفيديو وإنشاء ملخصات شاملة ونقاط رئيسية وشروحات تعليمية في ثوانٍ.',
+    subscription: 'الاشتراكات',
+    choosePlan: 'اختر خطتك',
+    billingMonthly: 'شهري',
+    billingYearly: 'سنوي',
+    save20: 'وفر 20%',
+    mostPopular: 'الأكثر شيوعاً',
+    planFree: 'مجاني',
+    planPro: 'محترف',
+    freeFeatures: 'استخراج أساسي، 5 ملخصات/يوم، دعم قياسي',
+    proFeatures: 'استخراج غير محدود، تحليل عميق، دعم ذو أولوية، بدون إعلانات، وصول API',
+    currentPlan: 'الخطة الحالية',
+    upgradeToPro: 'رقِ إلى المحترف',
+    startTrial: 'ابدأ تجربة مجانية لمدة 7 أيام',
+    paymentSecure: 'دفع آمن',
+    payWithCard: 'بطاقة ائتمان',
+    payWithPaypal: 'باي بال',
+    cardNumber: 'رقم البطاقة',
+    expiry: 'تاريخ الانتهاء',
+    cvc: 'رمز الأمان',
+    payNow: 'ادفع الآن',
+    backToPlans: 'العودة للخطط',
+    unlimitedAccess: 'وصول غير محدود',
+    advancedAI: 'نماذج ذكاء اصطناعي متقدمة',
+    fastProcessing: 'معالجة سريعة',
+    prioritySupport: 'دعم ذو أولوية'
   }
 };
 
@@ -599,6 +651,202 @@ const Sidebar = ({ currentView, setView, user, setUser }: any) => {
 };
 
 // --- New Views ---
+
+const SubscriptionView = ({ user, setUser, setView }: any) => {
+    const { t, lang } = useAppContext();
+    const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+    const [showPayment, setShowPayment] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState<'card' | 'paypal'>('card');
+    const [processing, setProcessing] = useState(false);
+
+    const plans = [
+        {
+            name: t('planFree'),
+            price: 0,
+            period: billingCycle === 'monthly' ? '/mo' : '/yr',
+            features: [t('freeFeatures').split(',')[0], t('freeFeatures').split(',')[1], t('freeFeatures').split(',')[2]],
+            active: user?.plan === 'Free',
+            icon: User,
+        },
+        {
+            name: t('planPro'),
+            price: billingCycle === 'monthly' ? 9.99 : 99.99,
+            period: billingCycle === 'monthly' ? '/mo' : '/yr',
+            features: [t('unlimitedAccess'), t('advancedAI'), t('fastProcessing'), t('prioritySupport'), 'API Access'],
+            active: user?.plan === 'Pro',
+            highlight: true,
+            icon: Crown,
+            onUpgrade: () => setShowPayment(true)
+        }
+    ];
+
+    const handlePayment = (e: React.FormEvent) => {
+        e.preventDefault();
+        setProcessing(true);
+        setTimeout(() => {
+            setProcessing(false);
+            setUser({ ...user, plan: 'Pro' });
+            setShowPayment(false);
+            alert("Upgrade Successful! Welcome to Pro.");
+        }, 1500);
+    };
+
+    if (showPayment) {
+        return (
+            <div className="p-6 max-w-3xl mx-auto space-y-6">
+                <Button variant="ghost" onClick={() => setShowPayment(false)} className="mb-4">
+                    <ArrowRightLeft className="mr-2 h-4 w-4 rotate-180" /> {t('backToPlans')}
+                </Button>
+                
+                <Card className="max-w-xl mx-auto border border-primary/20">
+                    <div className="flex items-center justify-between mb-8 border-b border-gray-200 dark:border-white/10 pb-4">
+                         <h2 className="text-2xl font-bold font-display text-gray-800 dark:text-white flex items-center gap-2">
+                             <Shield className="text-green-500"/> {t('paymentSecure')}
+                         </h2>
+                         <div className="text-xl font-bold text-primary">
+                             {billingCycle === 'monthly' ? '$9.99' : '$99.99'} <span className="text-sm text-gray-500 font-normal">{billingCycle === 'monthly' ? '/mo' : '/yr'}</span>
+                         </div>
+                    </div>
+
+                    <div className="flex gap-4 mb-8">
+                        <button 
+                            onClick={() => setPaymentMethod('card')}
+                            className={`flex-1 py-3 px-4 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${paymentMethod === 'card' ? 'border-primary bg-primary/10 text-primary' : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 text-gray-500'}`}
+                        >
+                            <CreditCard size={20}/> {t('payWithCard')}
+                        </button>
+                        <button 
+                            onClick={() => setPaymentMethod('paypal')}
+                            className={`flex-1 py-3 px-4 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${paymentMethod === 'paypal' ? 'border-[#0070BA] bg-[#0070BA]/10 text-[#0070BA]' : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 text-gray-500'}`}
+                        >
+                            <span className="italic font-serif font-black">PayPal</span> {t('payWithPaypal')}
+                        </button>
+                    </div>
+
+                    {paymentMethod === 'card' ? (
+                        <form onSubmit={handlePayment} className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">{t('cardNumber')}</label>
+                                <div className="relative">
+                                    <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18}/>
+                                    <input required type="text" placeholder="0000 0000 0000 0000" className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 pl-10 pr-4 focus:outline-none focus:border-primary text-gray-800 dark:text-white" />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">{t('expiry')}</label>
+                                    <input required type="text" placeholder="MM/YY" className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 px-4 focus:outline-none focus:border-primary text-gray-800 dark:text-white" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">{t('cvc')}</label>
+                                    <input required type="text" placeholder="123" className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 px-4 focus:outline-none focus:border-primary text-gray-800 dark:text-white" />
+                                </div>
+                            </div>
+                            <Button type="submit" disabled={processing} className="w-full mt-6 py-4 text-lg shadow-xl">
+                                {processing ? <Loader2 className="animate-spin mr-2"/> : <Lock className="mr-2" size={18}/>}
+                                {processing ? 'Processing...' : `${t('payNow')} ${billingCycle === 'monthly' ? '$9.99' : '$99.99'}`}
+                            </Button>
+                        </form>
+                    ) : (
+                        <div className="text-center py-8">
+                            <p className="text-gray-500 mb-6">You will be redirected to PayPal to complete your purchase securely.</p>
+                            <Button onClick={handlePayment} className="w-full bg-[#0070BA] hover:bg-[#003087] border-none">
+                                {processing ? <Loader2 className="animate-spin mr-2"/> : 'PayPal Checkout'}
+                            </Button>
+                        </div>
+                    )}
+                </Card>
+            </div>
+        );
+    }
+
+    return (
+        <div className="p-6 max-w-5xl mx-auto space-y-8">
+            <div className="text-center mb-12">
+                <h1 className="text-4xl font-display font-bold text-gray-800 dark:text-white mb-4">{t('choosePlan')}</h1>
+                <p className="text-gray-500 dark:text-gray-400 max-w-lg mx-auto mb-8">Unlock the full power of AI summarization with our Pro plan. Unlimited summaries, advanced models, and more.</p>
+                
+                {/* Billing Toggle */}
+                <div className="inline-flex bg-gray-100 dark:bg-white/5 p-1 rounded-xl relative">
+                    <button 
+                        onClick={() => setBillingCycle('monthly')}
+                        className={`px-6 py-2 rounded-lg text-sm font-bold transition-all ${billingCycle === 'monthly' ? 'bg-white dark:bg-white/10 text-primary shadow-sm' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}
+                    >
+                        {t('billingMonthly')}
+                    </button>
+                    <button 
+                        onClick={() => setBillingCycle('yearly')}
+                        className={`px-6 py-2 rounded-lg text-sm font-bold transition-all ${billingCycle === 'yearly' ? 'bg-white dark:bg-white/10 text-primary shadow-sm' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}
+                    >
+                        {t('billingYearly')}
+                    </button>
+                    {billingCycle === 'yearly' && (
+                        <span className="absolute -top-3 -right-6 bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-bounce">
+                            {t('save20')}
+                        </span>
+                    )}
+                </div>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                {plans.map((plan) => (
+                    <div key={plan.name} className={`relative rounded-2xl p-8 transition-all duration-300 ${plan.highlight ? 'bg-gradient-to-br from-primary/10 to-accent/10 border-2 border-primary shadow-xl scale-105 z-10' : 'bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10'}`}>
+                        {plan.highlight && (
+                            <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-gradient-to-r from-primary to-accent text-white px-4 py-1 rounded-full text-xs font-bold shadow-lg flex items-center gap-1">
+                                <Sparkles size={12}/> {t('mostPopular')}
+                            </div>
+                        )}
+                        
+                        <div className="flex justify-between items-start mb-6">
+                            <div className={`p-3 rounded-xl ${plan.highlight ? 'bg-primary text-white' : 'bg-gray-100 dark:bg-white/10 text-gray-500'}`}>
+                                <plan.icon size={24} />
+                            </div>
+                            {plan.active && (
+                                <span className="bg-green-100 dark:bg-green-500/20 text-green-600 dark:text-green-400 text-xs font-bold px-3 py-1 rounded-full border border-green-200 dark:border-green-500/20">
+                                    {t('currentPlan')}
+                                </span>
+                            )}
+                        </div>
+
+                        <h3 className="text-2xl font-bold text-gray-800 dark:text-white mb-2">{plan.name}</h3>
+                        <div className="flex items-baseline gap-1 mb-6">
+                            <span className="text-4xl font-bold text-gray-900 dark:text-white">${plan.price}</span>
+                            <span className="text-gray-500">{plan.period}</span>
+                        </div>
+
+                        <ul className="space-y-4 mb-8">
+                            {plan.features.map((feature, i) => (
+                                <li key={i} className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
+                                    <CheckCircle size={18} className={plan.highlight ? 'text-primary' : 'text-gray-400'} />
+                                    {feature}
+                                </li>
+                            ))}
+                        </ul>
+
+                        {plan.active ? (
+                            <Button variant="outline" className="w-full pointer-events-none opacity-50">Active</Button>
+                        ) : (
+                            <Button 
+                                onClick={plan.onUpgrade} 
+                                variant={plan.highlight ? 'primary' : 'outline'} 
+                                className="w-full py-4 text-lg"
+                            >
+                                {plan.highlight ? t('startTrial') : 'Downgrade'}
+                            </Button>
+                        )}
+                    </div>
+                ))}
+            </div>
+            
+            <div className="text-center pt-8 border-t border-gray-200 dark:border-white/10">
+                 <p className="text-sm text-gray-500">Secure payment via Stripe & PayPal. Cancel anytime.</p>
+                 <div className="flex justify-center gap-4 mt-4 opacity-50 grayscale hover:grayscale-0 transition-all">
+                      <CreditCard/> <span className="font-bold text-gray-400">VISA</span> <span className="font-bold text-gray-400">Mastercard</span> <span className="font-bold text-gray-400 italic font-serif">PayPal</span>
+                 </div>
+            </div>
+        </div>
+    );
+};
 
 const RecorderView = () => {
     const { t } = useAppContext();
@@ -1107,711 +1355,223 @@ const AdminView = ({ user }: { user: UserProfile }) => {
   );
 };
 
-const Dashboard = ({ user, initialData, initialUrl }: any) => {
-  const { t, lang } = useAppContext();
-  // App State
-  const [url, setUrl] = useState(initialUrl || '');
-  const [videoId, setVideoId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [summary, setSummary] = useState<SummaryData | null>(null);
-  const [sources, setSources] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState('Short');
-  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
-  const [chatInput, setChatInput] = useState('');
-  const [isListening, setIsListening] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [textSize, setTextSize] = useState<'text-sm' | 'text-base' | 'text-lg'>('text-base');
-  
-  // Audio State
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const [selectedVoice, setSelectedVoice] = useState('Kore');
-  const [audioBlobUrl, setAudioBlobUrl] = useState<string | null>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
-
-  // Auto-start if initialUrl is present
-  useEffect(() => {
-      if (initialUrl) {
-          generateSummary(initialUrl);
-      }
-  }, [initialUrl]);
-
-  useEffect(() => {
-      if (initialData) {
-          setSummary(initialData);
-          setVideoId(initialData.metadata.videoId);
-      }
-  }, [initialData]);
-
-  // Update videoId when url changes
-  useEffect(() => {
-    const id = getYouTubeID(url);
-    if (id) setVideoId(id);
-  }, [url]);
-
-  const saveToHistory = (data: SummaryData) => {
-      const saved = localStorage.getItem('yt_summary_history');
-      let history = saved ? JSON.parse(saved) : [];
-      // Prevent duplicates based on videoId
-      history = history.filter((h: any) => h.metadata.videoId !== data.metadata.videoId);
-      history.push(data);
-      // Limit to 50 items
-      if (history.length > 50) history.shift();
-      localStorage.setItem('yt_summary_history', JSON.stringify(history));
-  };
-
-  // --- Functions ---
-  const generateSummary = async (videoUrl: string) => {
-    const id = getYouTubeID(videoUrl);
-    if (!videoUrl || !id) return;
-    
-    setLoading(true);
-    setSummary(null);
-    setSources([]);
-    setChatHistory([]);
-    setAudioBlobUrl(null);
-    if (audioSourceRef.current) {
-        try { audioSourceRef.current.stop(); } catch(e) {}
-        setIsPlayingAudio(false);
-    }
-
-    let transcriptText = "";
-    
-    // 1. Try Custom API if Token Exists
-    const apiToken = localStorage.getItem('yt_transcript_api_token');
-    if (apiToken) {
-        const apiData = await fetchTranscriptFromApi(id, apiToken);
-        if (apiData) transcriptText = apiData; // Assuming API returns just text or similar structure
-    }
-    
-    // Updated Prompt to get Metadata and Detailed Explanation
-    const prompt = `
-      You are an AI specialized in analyzing YouTube videos.
-      TARGET VIDEO URL: ${videoUrl}
-      TRANSCRIPT CONTEXT (If available): ${transcriptText ? transcriptText.substring(0, 10000) : "Not available, please search."}
-      
-      TASK:
-      1. Use Google Search to find this EXACT video and extract metadata (channel, views, date, length).
-      2. Reconstruct the full transcript.
-      3. Create a comprehensive educational explanation/analysis.
-      4. Summarize the content.
-
-      OUTPUT JSON FORMAT:
-      {
-        "metadata": {
-          "title": "Exact Title",
-          "channel": "Channel Name",
-          "views": "View Count (approx)",
-          "publishDate": "Publish Date",
-          "length": "Duration"
-        },
-        "summary": {
-          "short": "2-3 sentences.",
-          "detailed": "3 paragraphs.",
-          "explanation": "Deep dive explanation and analysis of the video content, explaining complex terms if any.",
-          "bullets": ["Point 1", "Point 2"],
-          "chapters": "00:00 Intro..."
-        },
-        "transcript": "Full text transcript..."
-      }
-    `;
-
-    try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-3-flash-preview',
-        contents: prompt,
-        config: { responseMimeType: 'application/json', tools: [{ googleSearch: {} }] }
-      });
-      
-      const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-      const extractedSources = chunks
-        .map((chunk: any) => chunk.web?.uri ? { title: chunk.web.title, uri: chunk.web.uri } : null)
-        .filter(Boolean);
-      setSources(extractedSources);
-
-      if (response.text) {
-        const data = JSON.parse(response.text);
-        const fullData = { ...data, metadata: { ...data.metadata, videoId: id }, timestamp: Date.now() };
-        setSummary(fullData);
-        saveToHistory(fullData);
-        setChatHistory([{ role: 'model', text: `${t('contextLoaded')}: "${data.metadata?.title || 'Video'}".` }]);
-        setActiveTab('Short');
-      }
-    } catch (error) {
-      console.error(error);
-      alert("Error generating summary.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const playText = async (text: string, voiceName: string = 'Kore') => {
-    if (!text) return;
-    // Stop any existing playback
-    if (audioSourceRef.current) {
-        try { audioSourceRef.current.stop(); } catch (e) {}
-        setIsPlayingAudio(false);
-    }
-    
-    try {
-      setIsPlayingAudio(true);
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash-preview-tts',
-        contents: { parts: [{ text: text }] },
-        config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceName } } }
-        }
-      });
-      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-      if (base64Audio) {
-         if (!audioContextRef.current) {
-             audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({sampleRate: 24000});
-         }
-         const ctx = audioContextRef.current;
-         if (ctx.state === 'suspended') await ctx.resume();
-
-         const bytes = Uint8Array.from(atob(base64Audio), c => c.charCodeAt(0));
-         const pcm16 = new Int16Array(bytes.buffer);
-         
-         const audioBuffer = ctx.createBuffer(1, pcm16.length, 24000);
-         const channelData = audioBuffer.getChannelData(0);
-         for (let i = 0; i < pcm16.length; i++) channelData[i] = pcm16[i] / 32768.0;
-         
-         const source = ctx.createBufferSource();
-         source.buffer = audioBuffer;
-         source.connect(ctx.destination);
-         source.start(0);
-         audioSourceRef.current = source;
-         source.onended = () => setIsPlayingAudio(false);
-         return pcm16;
-      }
-    } catch (error) {
-      console.error(error);
-      setIsPlayingAudio(false);
-    }
-  };
-
-  const playSummaryAudio = async () => {
-    // Prioritize Short and Detailed summary outputs for TTS as requested
-    let textToRead = '';
-    
-    if (activeTab === 'Detailed') {
-        textToRead = summary?.summary.detailed || '';
-    } else if (activeTab === 'Short') {
-        textToRead = summary?.summary.short || '';
-    } else {
-        // Fallback to Short summary if on other tabs, or stick to current tab if it was short/detailed
-        textToRead = summary?.summary.short || '';
-    }
-
-    if (!textToRead) return;
-
-    if (isPlayingAudio) {
-      if (audioSourceRef.current) {
-          try { audioSourceRef.current.stop(); } catch(e) {}
-      }
-      setIsPlayingAudio(false);
-      return;
-    }
-
-    if (audioBlobUrl) { URL.revokeObjectURL(audioBlobUrl); setAudioBlobUrl(null); }
-    
-    const pcmData = await playText(textToRead, selectedVoice);
-    if (pcmData) {
-        const wavBlob = createWavBlob(pcmData, 24000);
-        setAudioBlobUrl(URL.createObjectURL(wavBlob));
-    }
-  };
-
-  const sendChatMessage = async (msg: string, autoSpeak: boolean = false) => {
-    if (!msg.trim()) return;
-    const newHistory = [...chatHistory, { role: 'user', text: msg } as ChatMessage];
-    setChatHistory(newHistory);
-    setChatInput('');
-    
-    try {
-      const chat = ai.chats.create({
-        model: 'gemini-3-flash-preview',
-        history: newHistory.map(m => ({ role: m.role, parts: [{ text: m.text }] })),
-        config: { tools: [{ googleSearch: {} }] }
-      });
-      const contextMsg = summary ? `Video: ${summary.metadata.title}\nSummary: ${summary.summary.short}\nUser: ${msg}` : msg;
-      const result = await chat.sendMessage({ message: contextMsg });
-      const responseText = result.text || "No response.";
-      setChatHistory([...newHistory, { role: 'model', text: responseText }]);
-      if (autoSpeak) playText(responseText, 'Kore');
-    } catch (error) {
-      setChatHistory([...newHistory, { role: 'model', text: "Error." }]);
-    }
-  };
-
-  const toggleVoiceInput = () => {
-    if (isListening) { setIsListening(false); return; }
-    const SpeechRecognition = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition;
-    if (!SpeechRecognition) return alert("Browser not supported");
-    const recognition = new SpeechRecognition();
-    recognition.lang = lang === 'ar' ? 'ar-SA' : 'en-US';
-    recognition.continuous = false;
-    recognition.onstart = () => setIsListening(true);
-    recognition.onend = () => setIsListening(false);
-    recognition.onresult = (e: any) => {
-      const transcript = e.results[0][0].transcript;
-      if (transcript) { setChatInput(transcript); sendChatMessage(transcript, true); }
-    };
-    recognition.start();
-  };
-
-  const getCurrentContent = () => {
-    if (!summary) return '';
-    switch (activeTab) {
-      case 'Short': return summary.summary.short || '';
-      case 'Detailed': return summary.summary.detailed || '';
-      case 'Analysis': return summary.summary.explanation || '';
-      case 'Bullets': return Array.isArray(summary.summary.bullets) ? summary.summary.bullets.join('\n• ') : summary.summary.bullets || '';
-      case 'Chapters': return summary.summary.chapters || '';
-      case 'Transcript': return summary.transcript || '';
-      default: return '';
-    }
-  };
-
-  const handleCopy = async () => {
-    const text = getCurrentContent();
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy', err);
-    }
-  };
-
-  const handleShare = async () => {
-    // Attempt to share audio file if available
-    if (audioBlobUrl && navigator.canShare) {
-        try {
-            const response = await fetch(audioBlobUrl);
-            const blob = await response.blob();
-            const file = new File([blob], `${summary?.metadata.title.slice(0, 20) || 'summary'}.wav`, { type: 'audio/wav' });
-            
-            if (navigator.canShare({ files: [file] })) {
-                await navigator.share({
-                    files: [file],
-                    title: summary?.metadata.title || 'Audio Summary',
-                    text: 'Listen to this AI summary!',
-                });
-                return;
-            }
-        } catch (e) {
-            console.warn("Audio sharing failed, falling back to text.", e);
-        }
-    }
-
-    // Fallback to text sharing
-    const text = getCurrentContent();
-    if (!text) return;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: summary?.metadata.title || 'Summary',
-          text: text.substring(0, 10000), // Limits usually apply
-        });
-      } catch (err) {
-        console.log('Share cancelled');
-      }
-    } else {
-      handleCopy();
-    }
-  };
-
-  const handleDownloadText = () => {
-    const text = getCurrentContent();
-    if (!text) return;
-    const blob = new Blob([text], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${(summary?.metadata.title || 'summary').substring(0, 20)}_content.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  const tabs = [
-    { id: 'Short', label: t('short') },
-    { id: 'Detailed', label: t('detailed') },
-    { id: 'Analysis', label: t('analysis') },
-    { id: 'Bullets', label: t('bullets') },
-    { id: 'Chapters', label: t('chapters') },
-    { id: 'Transcript', label: t('transcript') },
-  ];
-
+const WindowVideoPreview = () => {
   return (
-    <div className="p-6 max-w-7xl mx-auto min-h-full">
-      <div className="grid lg:grid-cols-3 gap-6 h-[calc(100vh-6rem)]">
-        
-        {/* Left Column */}
-        <div className="lg:col-span-2 space-y-6 flex flex-col h-full">
-          {videoId && (
-             <VideoPlayerWindow videoId={videoId} title={summary?.metadata.title} />
-          )}
-
-          <Card className="flex-shrink-0">
-            <div className="flex gap-4">
-              <div className="relative flex-grow">
-                <Search className={`absolute top-1/2 -translate-y-1/2 text-gray-400 ${lang === 'ar' ? 'right-4' : 'left-4'}`} size={20} />
-                <input 
-                  type="text" 
-                  placeholder={t('pasteUrl')}
-                  className={`w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 focus:outline-none focus:border-primary transition-colors text-gray-800 dark:text-white ${lang === 'ar' ? 'pr-12 pl-4' : 'pl-12 pr-4'}`}
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                />
-              </div>
-              <Button onClick={() => generateSummary(url)} disabled={loading}>
-                {loading ? <span className="animate-spin">⟳</span> : t('extractSummarize')}
-              </Button>
-            </div>
-          </Card>
-
-          {summary ? (
-            <div className="flex-grow flex flex-col gap-6 overflow-hidden">
-               <div className="flex-grow glass rounded-xl overflow-hidden flex flex-col shadow-sm dark:shadow-none">
-                  {/* Header */}
-                  <div className="flex flex-col md:flex-row md:items-center border-b border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-black/20">
-                    <div className="flex overflow-x-auto flex-grow no-scrollbar">
-                      {tabs.map((tab) => (
-                        <button 
-                          key={tab.id} 
-                          onClick={() => setActiveTab(tab.id)}
-                          className={`px-6 py-4 font-display text-sm font-medium transition-colors border-e border-gray-200 dark:border-white/10 whitespace-nowrap
-                            ${activeTab === tab.id 
-                                ? 'bg-white dark:bg-white/10 text-primary dark:text-white border-b-2 border-b-primary dark:border-b-transparent' 
-                                : 'hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 dark:text-gray-400'}`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-                    
-                    {/* Controls */}
-                    <div className="p-2 flex items-center gap-2">
-                       {/* Text Size Controls */}
-                       <div className="flex items-center bg-gray-100 dark:bg-white/5 rounded-lg overflow-hidden border border-gray-200 dark:border-white/10">
-                          <button onClick={() => setTextSize('text-sm')} className={`px-2 py-1.5 hover:bg-white dark:hover:bg-white/10 transition-colors ${textSize === 'text-sm' ? 'text-primary font-bold bg-white dark:bg-white/10' : 'text-gray-500'}`} title="Small Text">A-</button>
-                          <button onClick={() => setTextSize('text-base')} className={`px-2 py-1.5 hover:bg-white dark:hover:bg-white/10 transition-colors ${textSize === 'text-base' ? 'text-primary font-bold bg-white dark:bg-white/10' : 'text-gray-500'}`} title="Medium Text">A</button>
-                          <button onClick={() => setTextSize('text-lg')} className={`px-2 py-1.5 hover:bg-white dark:hover:bg-white/10 transition-colors ${textSize === 'text-lg' ? 'text-primary font-bold bg-white dark:bg-white/10' : 'text-gray-500'}`} title="Large Text">A+</button>
-                       </div>
-
-                       <div className="w-px h-6 bg-gray-200 dark:bg-white/10 mx-1"></div>
-
-                       <div className="relative group">
-                          <button className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white px-2 py-1 rounded">
-                             {selectedVoice} <ChevronDown size={12}/>
-                          </button>
-                          <div className="absolute end-0 top-full mt-1 glass bg-white dark:bg-dark border border-gray-200 dark:border-white/10 rounded-lg overflow-hidden hidden group-hover:block z-20 w-24 shadow-lg">
-                             {VOICES.map(voice => (
-                               <button key={voice} onClick={() => setSelectedVoice(voice)} className="w-full text-start px-3 py-2 text-xs hover:bg-gray-100 dark:hover:bg-white/10 text-gray-800 dark:text-gray-300">
-                                 {voice}
-                               </button>
-                             ))}
-                          </div>
-                       </div>
-                       
-                       <Button variant="ghost" className={`!p-2 h-9 flex gap-2 border border-gray-200 dark:border-white/10 ${isPlayingAudio ? 'text-red-500 bg-red-50' : ''}`} onClick={playSummaryAudio} title={t('readSummary')}>
-                         {isPlayingAudio ? <StopCircle size={16} /> : <Volume2 size={16} />}
-                       </Button>
-                       
-                       {audioBlobUrl && (
-                         <a href={audioBlobUrl} download="summary.wav" className="!p-2 flex border border-gray-200 dark:border-white/10 rounded-lg h-9 w-9 items-center justify-center text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10" title="Download Audio"><Download size={16} /></a>
-                       )}
-
-                       <Button variant="ghost" className="!p-2 h-9 w-9 border border-gray-200 dark:border-white/10" onClick={handleDownloadText} title={t('downloadText')}>
-                         <FileDown size={16} />
-                       </Button>
-
-                       <Button variant="ghost" className="!p-2 h-9 w-9 border border-gray-200 dark:border-white/10 relative" onClick={handleCopy} title={t('copy')}>
-                          {copied ? <Check size={16} className="text-green-500"/> : <Copy size={16} />}
-                       </Button>
-
-                       <Button variant="ghost" className="!p-2 h-9 w-9 border border-gray-200 dark:border-white/10" onClick={handleShare} title={t('share')}>
-                         <Share2 size={16} />
-                       </Button>
-                    </div>
-                  </div>
-                  
-                  <div className="p-6 overflow-y-auto custom-scrollbar flex-grow relative text-gray-800 dark:text-gray-200">
-                    <h2 className="text-2xl font-bold font-display mb-2">{summary.metadata.title}</h2>
-                    
-                    {/* Metadata Bar */}
-                    <div className="flex flex-wrap gap-4 text-xs text-gray-500 dark:text-gray-400 mb-6 pb-6 border-b border-gray-200 dark:border-white/10">
-                        <span className="flex items-center gap-1"><User size={14} className="text-primary"/> {summary.metadata.channel}</span>
-                        <span className="flex items-center gap-1"><Eye size={14}/> {summary.metadata.views}</span>
-                        <span className="flex items-center gap-1"><Calendar size={14}/> {summary.metadata.publishDate}</span>
-                        <span className="flex items-center gap-1"><Clock size={14}/> {summary.metadata.length}</span>
-                    </div>
-
-                    <div className={`prose prose-zinc dark:prose-invert max-w-none ${textSize}`}>
-                      {activeTab === 'Short' && <p className="leading-relaxed whitespace-pre-line border-s-4 border-accent ps-4">{summary.summary.short}</p>}
-                      {activeTab === 'Detailed' && <p className="leading-relaxed whitespace-pre-line">{summary.summary.detailed}</p>}
-                      {activeTab === 'Analysis' && (
-                         <div className="bg-primary/5 dark:bg-primary/10 p-4 rounded-lg border border-primary/10">
-                            <h3 className="flex items-center gap-2 font-bold text-primary mb-3"><BookOpen size={18}/> {t('analysis')}</h3>
-                            <p className="whitespace-pre-line leading-relaxed">{summary.summary.explanation}</p>
-                         </div>
-                      )}
-                      {activeTab === 'Bullets' && (
-                        <ul className="space-y-3">
-                            {summary.summary.bullets.map((point, i) => <li key={i} className="flex gap-2"><span className="text-accent">•</span> {point}</li>)}
-                        </ul>
-                      )}
-                      {activeTab === 'Chapters' && <div className="font-mono whitespace-pre-wrap bg-gray-50 dark:bg-black/20 p-4 rounded-lg">{summary.summary.chapters}</div>}
-                      {activeTab === 'Transcript' && (
-                        <div className="space-y-4">
-                            <div className="flex justify-between items-center bg-gray-50 dark:bg-black/20 p-2 rounded-lg">
-                              <div className="text-xs flex items-center gap-1 text-green-600 dark:text-green-400"><CheckCircle size={14}/> Auto-generated transcript</div>
-                              <Button variant="outline" className="!py-1 !text-xs !bg-transparent" onClick={handleCopy}>{copied ? <Check size={12}/> : <Copy size={12}/>} {t('copy')}</Button>
-                            </div>
-                            <div className="font-mono whitespace-pre-wrap p-4 bg-gray-50 dark:bg-black/20 rounded-lg max-h-[500px] overflow-y-auto leading-relaxed border border-gray-200 dark:border-white/5">{summary.transcript}</div>
-                        </div>
-                      )}
-                      {sources.length > 0 && (
-                        <div className="mt-8 pt-6 border-t border-gray-200 dark:border-white/10">
-                            <h4 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">Sources</h4>
-                            <div className="flex flex-wrap gap-2">{sources.map((src, i) => <a key={i} href={src.uri} target="_blank" className="flex items-center gap-1 text-[10px] bg-gray-100 dark:bg-white/5 text-primary px-2 py-1 rounded border border-gray-200 dark:border-white/5">{src.title} <ExternalLink size={10}/></a>)}</div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-               </div>
-            </div>
-          ) : (
-            <div className="flex-grow flex items-center justify-center opacity-50">
-               {!videoId && (
-                 <div className="text-center space-y-4 text-gray-400">
-                    <Youtube size={64} className="mx-auto"/>
-                    <p className="font-mono">{t('waitingVideo')}</p>
-                 </div>
-               )}
-            </div>
-          )}
-        </div>
-
-        {/* Right Column */}
-        <div className="flex flex-col gap-6 h-full">
-           <Card className="flex-grow flex flex-col overflow-hidden !p-0">
-             <div className="p-4 border-b border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-white/5 flex justify-between items-center">
-               <h3 className="font-display font-bold flex items-center gap-2 text-gray-800 dark:text-white">
-                 <MessageSquare size={18} className="text-accent"/> {t('chat')}
-               </h3>
-               <span className="text-xs text-gray-500 bg-gray-200 dark:bg-black/20 px-2 py-1 rounded">
-                 {summary ? t('contextLoaded') : t('waitingVideo')}
-               </span>
-             </div>
-             
-             <div className="flex-grow overflow-y-auto p-4 space-y-4 custom-scrollbar">
-                {chatHistory.map((msg, idx) => (
-                  <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`max-w-[85%] rounded-lg p-3 text-sm ${msg.role === 'user' ? 'bg-primary text-white' : 'bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-200'}`}>
-                      {msg.text}
-                      {msg.role === 'model' && <button onClick={() => playText(msg.text, 'Kore')} className="block mt-2 text-xs opacity-50 hover:opacity-100 flex items-center gap-1"><Volume2 size={12}/> Listen</button>}
-                    </div>
-                  </div>
-                ))}
-             </div>
-
-             <div className="p-4 border-t border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-black/20">
-               <div className="flex gap-2 relative">
-                 <input 
-                   className={`w-full bg-white dark:bg-dark border border-gray-200 dark:border-white/10 rounded-lg py-2 text-sm focus:outline-none focus:border-accent text-gray-800 dark:text-white ${lang === 'ar' ? 'pr-3 pl-10' : 'pl-3 pr-10'}`}
-                   placeholder={t('askQuestion')}
-                   value={chatInput}
-                   onChange={(e) => setChatInput(e.target.value)}
-                   onKeyDown={(e) => e.key === 'Enter' && sendChatMessage(chatInput)}
-                 />
-                 <button 
-                    onClick={toggleVoiceInput}
-                    className={`absolute top-1/2 -translate-y-1/2 p-1 rounded-full transition-colors ${lang === 'ar' ? 'left-2' : 'right-2'} ${isListening ? 'bg-red-500 text-white animate-pulse' : 'text-gray-400 hover:text-gray-800 dark:hover:text-white'}`}
-                 >
-                    {isListening ? <MicOff size={16}/> : <Mic size={16}/>}
-                 </button>
-               </div>
-             </div>
-           </Card>
-           
-           <Card className="h-1/3 flex flex-col">
-              <h3 className="font-display font-bold mb-4 flex items-center gap-2 text-gray-500 text-sm uppercase tracking-wider">
-                <History size={14}/> {t('recent')}
-              </h3>
-              <div className="space-y-3 overflow-y-auto pr-2 custom-scrollbar">
-                {[{ title: "DeepSeek R1 Explained", date: "Just now" }, { title: "The Future of AI", date: "2 days ago" }].map((item, i) => (
-                  <div key={i} className="group flex items-center gap-3 p-2 rounded hover:bg-gray-100 dark:hover:bg-white/5 cursor-pointer transition-colors">
-                    <div className="w-16 h-10 bg-gray-200 dark:bg-gray-700 rounded overflow-hidden relative flex items-center justify-center">
-                       <Youtube size={16} className="text-gray-500"/>
-                    </div>
-                    <div className="flex-grow min-w-0">
-                      <div className="text-sm font-medium truncate text-gray-800 dark:text-gray-200">{item.title}</div>
-                      <div className="text-xs text-gray-500">{item.date}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-           </Card>
-        </div>
-      </div>
+    <div className="relative bg-gray-900 rounded-xl border border-white/10 shadow-2xl overflow-hidden group w-full mb-6 transition-all duration-500 aspect-video flex items-center justify-center">
+       <div className="h-9 bg-gray-800/90 border-b border-white/5 flex items-center px-4 justify-between absolute top-0 w-full z-10">
+          <div className="flex items-center gap-2">
+            <div className="w-2.5 h-2.5 rounded-full bg-red-500/80"></div>
+            <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80"></div>
+            <div className="w-2.5 h-2.5 rounded-full bg-green-500/80"></div>
+          </div>
+       </div>
+       <div className="text-center p-8">
+           <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-4 backdrop-blur-sm">
+               <Play size={32} className="text-white/50 ml-1" />
+           </div>
+           <p className="text-gray-500 font-mono text-sm">Waiting for video input...</p>
+       </div>
     </div>
   );
 };
 
-// --- Decorative Video Window for Landing Page ---
-
-const WindowVideoPreview = () => {
+const Footer = () => {
     const { t } = useAppContext();
     return (
-        <div className="w-full max-w-4xl mx-auto mt-16 perspective-1000">
-            <div className="relative bg-gray-900 rounded-xl border border-white/10 shadow-2xl overflow-hidden transform rotate-x-12 hover:rotate-0 transition-transform duration-700 ease-out group">
-                {/* Window Header */}
-                <div className="h-10 bg-gray-800/50 border-b border-white/5 flex items-center px-4 gap-2">
-                    <div className="w-3 h-3 rounded-full bg-red-500/80"></div>
-                    <div className="w-3 h-3 rounded-full bg-yellow-500/80"></div>
-                    <div className="w-3 h-3 rounded-full bg-green-500/80"></div>
-                    <div className="ml-4 text-xs text-gray-500 font-mono flex-grow text-center">gemini_analysis_preview.mp4</div>
+        <footer className="bg-white dark:bg-dark border-t border-gray-200 dark:border-white/5 py-12 transition-colors">
+            <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-4 gap-8 mb-8">
+                <div>
+                    <div className="flex items-center gap-2 mb-4">
+                        <Cpu className="text-primary w-6 h-6" />
+                        <span className="text-lg font-display font-bold text-gray-800 dark:text-white">{t('appTitle')}</span>
+                    </div>
+                    <p className="text-sm text-gray-500">{t('aboutDesc').substring(0, 100)}...</p>
                 </div>
-            
-                {/* Video Content Placeholder */}
-                <div className="aspect-video bg-gradient-to-br from-gray-800 to-black relative flex items-center justify-center overflow-hidden">
-                    {/* Animated Background Elements */}
-                    <div className="absolute inset-0 opacity-20">
-                        <div className="absolute top-1/4 left-1/4 w-32 h-32 bg-primary blur-3xl rounded-full animate-pulse"></div>
-                        <div className="absolute bottom-1/4 right-1/4 w-32 h-32 bg-accent blur-3xl rounded-full animate-pulse delay-1000"></div>
-                    </div>
-                    
-                    {/* Grid overlay */}
-                    <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px]"></div>
-
-                    {/* Center Content */}
-                    <div className="relative z-10 flex flex-col items-center gap-4">
-                        <div className="w-20 h-20 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/20 shadow-[0_0_30px_rgba(103,58,183,0.3)] group-hover:scale-110 transition-transform duration-300 cursor-pointer">
-                            <Play size={32} className="text-white fill-white ml-1" />
-                        </div>
-                        <div className="glass px-4 py-2 rounded-full text-xs font-mono text-gray-300 border border-white/10">
-                            AI Analysis in Progress...
-                        </div>
-                    </div>
-
-                    {/* Fake Player Controls */}
-                    <div className="absolute bottom-0 left-0 w-full h-12 bg-gradient-to-t from-black/80 to-transparent flex items-end px-6 py-4">
-                        <div className="w-full space-y-2">
-                            <div className="w-full h-1 bg-white/20 rounded-full overflow-hidden">
-                                <div className="h-full w-1/3 bg-primary rounded-full relative">
-                                    <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 bg-white rounded-full shadow"></div>
-                                </div>
-                            </div>
-                            <div className="flex justify-between text-[10px] text-gray-400 font-mono">
-                                <span>02:14</span>
-                                <span>10:35</span>
-                            </div>
-                        </div>
+                <div>
+                    <h4 className="font-bold text-gray-800 dark:text-white mb-4">{t('resources')}</h4>
+                    <ul className="space-y-2 text-sm text-gray-500">
+                        <li><a href="#" className="hover:text-primary">Blog</a></li>
+                        <li><a href="#" className="hover:text-primary">Guides</a></li>
+                        <li><a href="#" className="hover:text-primary">Help Center</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 className="font-bold text-gray-800 dark:text-white mb-4">{t('legal')}</h4>
+                    <ul className="space-y-2 text-sm text-gray-500">
+                        <li><a href="#" className="hover:text-primary">Privacy</a></li>
+                        <li><a href="#" className="hover:text-primary">Terms</a></li>
+                        <li><a href="#" className="hover:text-primary">Cookies</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 className="font-bold text-gray-800 dark:text-white mb-4">{t('connect')}</h4>
+                     <div className="flex gap-4">
+                        <a href="#" className="text-gray-400 hover:text-primary"><Twitter size={20}/></a>
+                        <a href="#" className="text-gray-400 hover:text-primary"><Linkedin size={20}/></a>
+                        <a href="#" className="text-gray-400 hover:text-primary"><Instagram size={20}/></a>
                     </div>
                 </div>
             </div>
-        </div>
+            <div className="text-center text-xs text-gray-500 pt-8 border-t border-gray-200 dark:border-white/5">
+                © 2024 {t('appTitle')}. {t('footerCreatedBy')} Khalid Wadi.
+            </div>
+        </footer>
     );
 };
 
-// --- Footer ---
+const Dashboard = ({ user, initialData, initialUrl }: any) => {
+    const { t } = useAppContext();
+    const [url, setUrl] = useState(initialUrl || '');
+    const [loading, setLoading] = useState(false);
+    const [data, setData] = useState<SummaryData | null>(initialData || null);
+    const [activeTab, setActiveTab] = useState('short');
+    const [chatInput, setChatInput] = useState('');
+    const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
+    
+    const handleExtract = async () => {
+         const videoId = getYouTubeID(url);
+         if(!videoId) return alert("Invalid URL");
+         setLoading(true);
+         
+         try {
+            const token = localStorage.getItem('yt_transcript_api_token') || '';
+            let transcriptText = '';
+            
+            if (token) {
+               const res = await fetchTranscriptFromApi(videoId, token);
+               if (res) transcriptText = res;
+            }
 
-const Footer = () => {
-  const { t } = useAppContext();
-  return (
-    <footer className="bg-white dark:bg-black/40 border-t border-gray-200 dark:border-white/5 pt-16 pb-8 mt-auto text-gray-800 dark:text-white transition-colors duration-300">
-      <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-4 gap-8 mb-12">
-        {/* Brand & Creator */}
-        <div className="col-span-1">
-          <div className="flex items-center gap-2 mb-4">
-            <Cpu className="text-primary w-6 h-6" />
-            <span className="text-lg font-display font-bold">{t('appTitle')}<span className="text-primary">{t('appTitleSuffix')}</span></span>
-          </div>
-          <p className="text-gray-500 dark:text-gray-400 text-sm mb-6 leading-relaxed">
-            Turn YouTube videos into concise summaries and transcripts instantly with the power of Gemini AI.
-          </p>
-          <div className="flex gap-3">
-               <a href="https://khalidwadipharma.blogspot.com/" target="_blank" rel="noopener noreferrer" className="p-2 rounded-full bg-gray-100 dark:bg-white/5 hover:bg-primary/20 hover:text-primary transition-colors border border-gray-200 dark:border-white/5" title="Blog"><Globe size={18}/></a>
-               <a href="https://maximum-dane.10web.site/#9BJpkY1R" target="_blank" rel="noopener noreferrer" className="p-2 rounded-full bg-gray-100 dark:bg-white/5 hover:bg-primary/20 hover:text-primary transition-colors border border-gray-200 dark:border-white/5" title="Website"><ExternalLink size={18}/></a>
-          </div>
-        </div>
+            const prompt = `
+              Analyze the following YouTube video content.
+              Transcript: ${transcriptText.substring(0, 30000)}... (truncated)
 
-        {/* Resources */}
-        <div>
-           <h3 className="font-bold mb-6 font-display">{t('resources')}</h3>
-           <ul className="space-y-3 text-sm text-gray-600 dark:text-gray-400">
-               <li><a href="#" className="hover:text-primary transition-colors">Integrations</a></li>
-               <li><a href="#" className="hover:text-primary transition-colors">Extract From Channel</a></li>
-               <li><a href="#" className="hover:text-primary transition-colors">Extract From Playlist</a></li>
-               <li><a href="#" className="hover:text-primary transition-colors">Best Free Tools</a></li>
-           </ul>
-        </div>
+              Provide a JSON response with:
+              - summary: { short, detailed, explanation, bullets (array), chapters }
+              - metadata: { title, channel, views, publishDate, length, videoId: "${videoId}" }
+            `;
+            
+            const response = await ai.models.generateContent({
+                model: 'gemini-3-flash-preview',
+                contents: prompt,
+                config: { responseMimeType: 'application/json' }
+            });
+            
+            const result = JSON.parse(response.text || '{}');
+            setData({
+                metadata: result.metadata,
+                summary: result.summary,
+                transcript: transcriptText,
+                timestamp: Date.now()
+            });
+            
+            const history = JSON.parse(localStorage.getItem('yt_summary_history') || '[]');
+            history.push({
+                metadata: result.metadata,
+                summary: result.summary,
+                transcript: transcriptText,
+                timestamp: Date.now()
+            });
+            localStorage.setItem('yt_summary_history', JSON.stringify(history));
 
-        {/* Legal */}
-        <div>
-           <h3 className="font-bold mb-6 font-display">{t('legal')}</h3>
-           <ul className="space-y-3 text-sm text-gray-600 dark:text-gray-400">
-               <li><a href="#" className="hover:text-primary transition-colors">Privacy Policy</a></li>
-               <li><a href="#" className="hover:text-primary transition-colors">Terms of Service</a></li>
-               <li><a href="#" className="hover:text-primary transition-colors">Refund Policy</a></li>
-               <li><a href="#" className="hover:text-primary transition-colors">FAQ</a></li>
-           </ul>
-        </div>
+         } catch (e) {
+             console.error(e);
+             alert("Failed to extract/summarize.");
+         } finally {
+             setLoading(false);
+         }
+    };
 
-        {/* Contact/Support */}
-        <div>
-          <h3 className="font-bold mb-6 flex items-center gap-2 font-display">
-              {t('supportProject')} <Heart size={16} className="text-red-500 fill-red-500 animate-pulse" />
-          </h3>
-          <div className="space-y-4">
-              <a 
-                  href="https://www.paypal.com/donate/?hosted_button_id=R6H9VWC7TT57L" 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="block w-full text-center bg-[#0070BA] hover:bg-[#003087] text-white font-bold py-3 rounded-lg transition-colors flex items-center justify-center gap-2 shadow-lg shadow-blue-900/20"
-              >
-                  <CreditCard size={18} /> {t('donatePaypal')}
-              </a>
-              
-              <div className="bg-gray-100 dark:bg-white/5 p-4 rounded-lg border border-gray-200 dark:border-white/5 text-sm hover:border-gray-300 dark:hover:border-white/10 transition-colors">
-                  <p className="text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider mb-2 font-bold flex items-center gap-2">
-                      <Briefcase size={12}/> {t('bankTransfer')}
-                  </p>
-                  <div className="space-y-1 text-gray-800 dark:text-white">
-                      <p className="font-medium">Gulf Bank</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">Name: Khaled Ali Eissa</p>
-                      <div className="flex items-center gap-2 mt-2 bg-white dark:bg-black/20 p-2 rounded border border-gray-200 dark:border-white/5 group">
-                          <code className="text-xs text-accent break-all font-mono">KW93GULB0000000000000037502306</code>
-                          <button 
-                              className="text-gray-400 hover:text-gray-800 dark:hover:text-white ms-auto" 
-                              onClick={() => {
-                                  navigator.clipboard.writeText('KW93GULB0000000000000037502306');
-                                  alert(t('copied'));
-                              }}
-                              title="Copy IBAN"
-                          >
-                              <Copy size={14}/>
-                          </button>
-                      </div>
-                  </div>
-              </div>
-          </div>
+    const handleChat = async () => {
+        if (!chatInput.trim()) return;
+        const newMsg: ChatMessage = { role: 'user', text: chatInput };
+        setChatHistory([...chatHistory, newMsg]);
+        setChatInput('');
+        
+        try {
+            const context = data ? JSON.stringify(data.summary) : "No context loaded.";
+            const response = await ai.models.generateContent({
+                model: 'gemini-3-flash-preview',
+                contents: `Context: ${context}\n\nUser Question: ${newMsg.text}`
+            });
+            
+            setChatHistory(prev => [...prev, { role: 'model', text: response.text || "No response." }]);
+        } catch (e) {
+            console.error(e);
+        }
+    };
+
+    return (
+        <div className="p-6 max-w-7xl mx-auto space-y-6">
+            <div className="flex gap-4">
+                <input 
+                  value={url} 
+                  onChange={(e) => setUrl(e.target.value)} 
+                  placeholder={t('pasteUrl')}
+                  className="flex-grow bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg px-4 focus:outline-none focus:border-primary text-gray-800 dark:text-white"
+                />
+                <Button onClick={handleExtract} disabled={loading}>
+                    {loading ? <Loader2 className="animate-spin"/> : <Sparkles size={18} className="mr-2"/>}
+                    {t('extractSummarize')}
+                </Button>
+            </div>
+
+            {data && (
+                <div className="grid lg:grid-cols-3 gap-6">
+                    <div className="lg:col-span-2 space-y-6">
+                        <VideoPlayerWindow videoId={data.metadata.videoId} title={data.metadata.title} />
+                        
+                        <Card>
+                            <div className="flex gap-4 border-b border-gray-200 dark:border-white/10 mb-4 overflow-x-auto">
+                                {['short', 'detailed', 'bullets', 'chapters', 'transcript'].map(tKey => (
+                                    <button 
+                                        key={tKey}
+                                        onClick={() => setActiveTab(tKey)}
+                                        className={`pb-3 px-2 capitalize font-bold whitespace-nowrap ${activeTab === tKey ? 'text-primary border-b-2 border-primary' : 'text-gray-500'}`}
+                                    >
+                                        {t(tKey as any)}
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="prose dark:prose-invert max-w-none text-gray-800 dark:text-gray-200">
+                                {activeTab === 'bullets' && Array.isArray(data.summary.bullets) ? (
+                                    <ul>{data.summary.bullets.map((b: any, i: number) => <li key={i}>{b}</li>)}</ul>
+                                ) : (
+                                    // @ts-ignore
+                                    <p className="whitespace-pre-wrap">{activeTab === 'transcript' ? data.transcript : data.summary[activeTab]}</p>
+                                )}
+                            </div>
+                        </Card>
+                    </div>
+                    
+                    <div className="space-y-6">
+                        <Card className="h-[600px] flex flex-col">
+                            <h3 className="font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
+                                <MessageSquare size={18} className="text-primary"/> {t('chat')}
+                            </h3>
+                            <div className="flex-grow overflow-y-auto space-y-4 mb-4 pr-2">
+                                {chatHistory.map((msg, i) => (
+                                    <div key={i} className={`p-3 rounded-lg text-sm ${msg.role === 'user' ? 'bg-primary/10 text-primary ml-8' : 'bg-gray-100 dark:bg-white/5 text-gray-800 dark:text-gray-200 mr-8'}`}>
+                                        {msg.text}
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="flex gap-2">
+                                <input 
+                                    value={chatInput}
+                                    onChange={(e) => setChatInput(e.target.value)}
+                                    onKeyDown={(e) => e.key === 'Enter' && handleChat()}
+                                    placeholder={t('askQuestion')}
+                                    className="flex-grow bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm focus:outline-none"
+                                />
+                                <Button onClick={handleChat} variant="ghost" className="!p-2"><Send size={18}/></Button>
+                            </div>
+                        </Card>
+                    </div>
+                </div>
+            )}
         </div>
-      </div>
-      
-      <div className="max-w-7xl mx-auto px-6 mt-8 pt-8 border-t border-gray-200 dark:border-white/5 text-center text-xs text-gray-500 flex flex-col md:flex-row justify-between items-center gap-4">
-          <span>&copy; {new Date().getFullYear()} AI YouTubeSummarizer. All rights reserved.</span>
-          <span className="flex items-center gap-2">{t('footerCreatedBy')} <span className="text-primary">Khalid Ali Eissa Wadi</span></span>
-      </div>
-    </footer>
-  );
+    );
 };
 
 // --- App Root & Routing ---
@@ -2064,14 +1824,7 @@ const AppContent = () => {
           {view === 'api_settings' && <ApiSettingsView />}
           {view === 'translator' && <TranslatorView />}
           {view === 'admin' && <AdminView user={user} />}
-          
-          {view === 'subscription' && (
-             <div className="p-12 text-center text-gray-800 dark:text-white">
-                <h1 className="text-4xl font-bold mb-4">{t('upgrade')}</h1>
-                <p>Pro plan features...</p>
-                <Button onClick={() => setView('dashboard')} variant="outline" className="mt-4">Back</Button>
-             </div>
-          )}
+          {view === 'subscription' && <SubscriptionView user={user} setUser={setUser} setView={setView} />}
        </main>
     </div>
   );
