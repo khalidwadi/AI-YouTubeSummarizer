@@ -65,7 +65,9 @@ import {
   Layers,
   Key,
   HelpCircle,
-  FileJson
+  FileJson,
+  Radio,
+  Loader2
 } from 'lucide-react';
 
 // --- Configuration & Types ---
@@ -156,7 +158,16 @@ const TRANSLATIONS = {
     legal: 'Legal',
     howToUse: 'How to Use',
     features: 'Features',
-    useCases: 'Use Cases'
+    useCases: 'Use Cases',
+    recorder: 'Recorder',
+    startRecording: 'Start Recording',
+    stopRecording: 'Stop Recording',
+    transcribing: 'Transcribing Audio...',
+    soundRecords: 'Sound Records',
+    noRecords: 'No sound records yet.',
+    saveRecord: 'Save Record',
+    deleteRecord: 'Delete Record',
+    previewVideo: 'Preview Video',
   },
   ar: {
     appTitle: 'ملخص يوتيوب',
@@ -225,7 +236,7 @@ const TRANSLATIONS = {
     duration: 'المدة',
     watchOnYoutube: 'مشاهدة على YouTube',
     textSize: 'حجم الخط',
-    playbackError: 'خطأ في التشغيل (153)؟ اضغط هنا للمشاهدة على YouTube',
+    playbackError: 'مشاهدة الفيديو على YouTube\nالخطأ 153\nخطأ في إعدادات مشغّل الفيديو',
     bulkExtract: 'استخراج جماعي',
     apiSettings: 'مفاتيح API',
     saveHistory: 'حفظ في السجل',
@@ -236,7 +247,16 @@ const TRANSLATIONS = {
     legal: 'قانوني',
     howToUse: 'كيفية الاستخدام',
     features: 'المميزات',
-    useCases: 'حالات الاستخدام'
+    useCases: 'حالات الاستخدام',
+    recorder: 'مسجل الصوت',
+    startRecording: 'بدء التسجيل',
+    stopRecording: 'إيقاف التسجيل',
+    transcribing: 'جاري تحويل الصوت...',
+    soundRecords: 'سجلات الصوت',
+    noRecords: 'لا توجد سجلات صوتية.',
+    saveRecord: 'حفظ السجل',
+    deleteRecord: 'حذف السجل',
+    previewVideo: 'معاينة الفيديو',
   }
 };
 
@@ -296,6 +316,13 @@ interface ChatMessage {
   text: string;
 }
 
+interface SoundRecord {
+  id: string;
+  timestamp: number;
+  text: string;
+  summary?: string;
+}
+
 const VOICES = ['Kore', 'Puck', 'Fenrir', 'Charon'];
 
 // --- Helpers ---
@@ -334,6 +361,18 @@ const createWavBlob = (pcmData: Int16Array, sampleRate: number = 24000) => {
   targetBytes.set(pcmBytes);
 
   return new Blob([buffer], { type: 'audio/wav' });
+};
+
+const blobToBase64 = (blob: Blob): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+        const base64String = (reader.result as string).split(',')[1];
+        resolve(base64String);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
 };
 
 // --- External API Helpers ---
@@ -397,7 +436,7 @@ const Card = ({ children, className = '' }: any) => (
 const VideoPlayerWindow = ({ videoId, title }: { videoId: string, title?: string }) => {
   const { t } = useAppContext();
   return (
-    <div className="relative bg-gray-900 rounded-xl border border-white/10 shadow-2xl overflow-hidden group w-full mb-6">
+    <div className="relative bg-gray-900 rounded-xl border border-white/10 shadow-2xl overflow-hidden group w-full mb-6 transition-all duration-500">
         {/* Window Header */}
         <div className="h-9 bg-gray-800/90 border-b border-white/5 flex items-center px-4 justify-between backdrop-blur-sm">
           <div className="flex items-center gap-2">
@@ -430,15 +469,16 @@ const VideoPlayerWindow = ({ videoId, title }: { videoId: string, title?: string
               className="relative z-10"
           ></iframe>
         </div>
-        {/* Fallback Footer */}
-        <div className="bg-gray-800/80 border-t border-white/5 py-1.5 px-4 flex justify-center">
+        {/* Fallback Footer with specific Error 153 styling/text */}
+        <div className="bg-gray-800/90 border-t border-white/5 py-2 px-4 flex justify-center text-center">
             <a 
                href={`https://www.youtube.com/watch?v=${videoId}`} 
                target="_blank" 
                rel="noopener noreferrer"
-               className="text-[10px] text-gray-400 hover:text-white transition-colors flex items-center gap-2"
+               className="text-[10px] text-gray-400 hover:text-white transition-colors flex items-center gap-2 whitespace-pre-wrap leading-tight"
             >
-               <AlertTriangle size={12} className="text-yellow-500" /> {t('playbackError')}
+               <AlertTriangle size={12} className="text-yellow-500 flex-shrink-0" /> 
+               {t('playbackError')}
             </a>
         </div>
     </div>
@@ -452,6 +492,7 @@ const Sidebar = ({ currentView, setView, user, setUser }: any) => {
   
   const menuItems = [
     { id: 'dashboard', label: t('dashboard'), icon: LayoutDashboard },
+    { id: 'recorder', label: t('recorder'), icon: Mic },
     { id: 'history', label: t('history'), icon: History },
     { id: 'bulk', label: t('bulkExtract'), icon: Layers },
     { id: 'api_settings', label: t('apiSettings'), icon: Key },
@@ -544,6 +585,148 @@ const Sidebar = ({ currentView, setView, user, setUser }: any) => {
 };
 
 // --- New Views ---
+
+const RecorderView = () => {
+    const { t } = useAppContext();
+    const [isRecording, setIsRecording] = useState(false);
+    const [isTranscribing, setIsTranscribing] = useState(false);
+    const [records, setRecords] = useState<SoundRecord[]>([]);
+    const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+    const chunksRef = useRef<Blob[]>([]);
+
+    useEffect(() => {
+        const saved = localStorage.getItem('yt_sound_records');
+        if (saved) setRecords(JSON.parse(saved));
+    }, []);
+
+    const saveRecord = (text: string) => {
+        const newRecord: SoundRecord = {
+            id: crypto.randomUUID(),
+            timestamp: Date.now(),
+            text: text
+        };
+        const updated = [newRecord, ...records];
+        setRecords(updated);
+        localStorage.setItem('yt_sound_records', JSON.stringify(updated));
+    };
+
+    const deleteRecord = (id: string) => {
+        const updated = records.filter(r => r.id !== id);
+        setRecords(updated);
+        localStorage.setItem('yt_sound_records', JSON.stringify(updated));
+    };
+
+    const startRecording = async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorderRef.current = new MediaRecorder(stream);
+            chunksRef.current = [];
+            
+            mediaRecorderRef.current.ondataavailable = (e) => {
+                if (e.data.size > 0) chunksRef.current.push(e.data);
+            };
+
+            mediaRecorderRef.current.onstop = async () => {
+                setIsTranscribing(true);
+                const blob = new Blob(chunksRef.current, { type: 'audio/webm' }); // Browsers often record in webm
+                try {
+                    const base64Audio = await blobToBase64(blob);
+                    
+                    const response = await ai.models.generateContent({
+                        model: 'gemini-3-flash-preview',
+                        contents: {
+                            parts: [
+                                { inlineData: { mimeType: 'audio/webm', data: base64Audio } },
+                                { text: "Transcribe this audio exactly. If it is speech, write it down. If it is silence, say [Silence]." }
+                            ]
+                        }
+                    });
+                    
+                    if (response.text) {
+                        saveRecord(response.text);
+                    }
+                } catch (error) {
+                    console.error("Transcription failed", error);
+                    alert("Transcription failed. Please try again.");
+                } finally {
+                    setIsTranscribing(false);
+                    stream.getTracks().forEach(track => track.stop());
+                }
+            };
+
+            mediaRecorderRef.current.start();
+            setIsRecording(true);
+        } catch (err) {
+            console.error("Mic access denied", err);
+            alert("Microphone access is required.");
+        }
+    };
+
+    const stopRecording = () => {
+        if (mediaRecorderRef.current && isRecording) {
+            mediaRecorderRef.current.stop();
+            setIsRecording(false);
+        }
+    };
+
+    return (
+        <div className="p-6 max-w-5xl mx-auto space-y-6">
+             <div className="flex items-center gap-3 mb-8">
+                <div className="p-3 bg-red-500/10 rounded-xl text-red-500">
+                    <Mic size={32} />
+                </div>
+                <div>
+                    <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white">{t('recorder')}</h1>
+                    <p className="text-gray-500 dark:text-gray-400">{t('soundRecords')}</p>
+                </div>
+             </div>
+
+             <Card className="flex flex-col items-center justify-center py-12 gap-6 bg-gradient-to-br from-gray-50 to-gray-100 dark:from-white/5 dark:to-white/10">
+                 {isTranscribing ? (
+                     <div className="flex flex-col items-center animate-pulse text-primary">
+                         <Loader2 size={64} className="animate-spin mb-4"/>
+                         <p className="text-xl font-bold">{t('transcribing')}</p>
+                     </div>
+                 ) : (
+                     <>
+                        <div className={`w-32 h-32 rounded-full flex items-center justify-center transition-all duration-300 ${isRecording ? 'bg-red-500 shadow-[0_0_50px_rgba(239,68,68,0.5)] scale-110' : 'bg-gray-200 dark:bg-gray-700 shadow-xl'}`}>
+                            {isRecording ? <Mic size={48} className="text-white animate-pulse"/> : <MicOff size={48} className="text-gray-400"/>}
+                        </div>
+                        <Button 
+                            onClick={isRecording ? stopRecording : startRecording} 
+                            variant={isRecording ? "accent" : "primary"}
+                            className="w-48 !py-3"
+                        >
+                            {isRecording ? t('stopRecording') : t('startRecording')}
+                        </Button>
+                     </>
+                 )}
+             </Card>
+
+             <div className="grid gap-4">
+                 <h2 className="text-xl font-bold text-gray-800 dark:text-white flex items-center gap-2"><Radio size={20}/> {t('recent')}</h2>
+                 {records.length === 0 ? (
+                     <div className="text-center py-8 text-gray-500 italic">{t('noRecords')}</div>
+                 ) : (
+                     records.map(record => (
+                         <Card key={record.id} className="!p-4 flex gap-4 hover:border-primary/50 transition-colors">
+                             <div className="p-3 bg-primary/10 rounded-lg text-primary flex-shrink-0 h-fit">
+                                 <FileText size={20} />
+                             </div>
+                             <div className="flex-grow min-w-0">
+                                 <div className="text-xs text-gray-400 mb-1">{new Date(record.timestamp).toLocaleString()}</div>
+                                 <p className="text-gray-800 dark:text-gray-200 text-sm whitespace-pre-wrap leading-relaxed">{record.text}</p>
+                             </div>
+                             <button onClick={() => deleteRecord(record.id)} className="text-gray-400 hover:text-red-500 transition-colors self-start">
+                                 <Trash2 size={16} />
+                             </button>
+                         </Card>
+                     ))
+                 )}
+             </div>
+        </div>
+    );
+};
 
 const HistoryView = ({ onLoadSummary }: { onLoadSummary: (data: SummaryData) => void }) => {
     const { t } = useAppContext();
@@ -910,10 +1093,10 @@ const AdminView = ({ user }: { user: UserProfile }) => {
   );
 };
 
-const Dashboard = ({ user, initialData }: any) => {
+const Dashboard = ({ user, initialData, initialUrl }: any) => {
   const { t, lang } = useAppContext();
   // App State
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(initialUrl || '');
   const [videoId, setVideoId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [summary, setSummary] = useState<SummaryData | null>(null);
@@ -931,6 +1114,13 @@ const Dashboard = ({ user, initialData }: any) => {
   const [audioBlobUrl, setAudioBlobUrl] = useState<string | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+
+  // Auto-start if initialUrl is present
+  useEffect(() => {
+      if (initialUrl) {
+          generateSummary(initialUrl);
+      }
+  }, [initialUrl]);
 
   useEffect(() => {
       if (initialData) {
@@ -1460,56 +1650,59 @@ const Dashboard = ({ user, initialData }: any) => {
 
 // --- Decorative Video Window for Landing Page ---
 
-const WindowVideoPreview = () => (
-  <div className="w-full max-w-4xl mx-auto mt-16 perspective-1000">
-    <div className="relative bg-gray-900 rounded-xl border border-white/10 shadow-2xl overflow-hidden transform rotate-x-12 hover:rotate-0 transition-transform duration-700 ease-out group">
-      {/* Window Header */}
-      <div className="h-10 bg-gray-800/50 border-b border-white/5 flex items-center px-4 gap-2">
-        <div className="w-3 h-3 rounded-full bg-red-500/80"></div>
-        <div className="w-3 h-3 rounded-full bg-yellow-500/80"></div>
-        <div className="w-3 h-3 rounded-full bg-green-500/80"></div>
-        <div className="ml-4 text-xs text-gray-500 font-mono flex-grow text-center">gemini_analysis_preview.mp4</div>
-      </div>
-      
-      {/* Video Content Placeholder */}
-      <div className="aspect-video bg-gradient-to-br from-gray-800 to-black relative flex items-center justify-center overflow-hidden">
-         {/* Animated Background Elements */}
-         <div className="absolute inset-0 opacity-20">
-             <div className="absolute top-1/4 left-1/4 w-32 h-32 bg-primary blur-3xl rounded-full animate-pulse"></div>
-             <div className="absolute bottom-1/4 right-1/4 w-32 h-32 bg-accent blur-3xl rounded-full animate-pulse delay-1000"></div>
-         </div>
-         
-         {/* Grid overlay */}
-         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px]"></div>
+const WindowVideoPreview = () => {
+    const { t } = useAppContext();
+    return (
+        <div className="w-full max-w-4xl mx-auto mt-16 perspective-1000">
+            <div className="relative bg-gray-900 rounded-xl border border-white/10 shadow-2xl overflow-hidden transform rotate-x-12 hover:rotate-0 transition-transform duration-700 ease-out group">
+                {/* Window Header */}
+                <div className="h-10 bg-gray-800/50 border-b border-white/5 flex items-center px-4 gap-2">
+                    <div className="w-3 h-3 rounded-full bg-red-500/80"></div>
+                    <div className="w-3 h-3 rounded-full bg-yellow-500/80"></div>
+                    <div className="w-3 h-3 rounded-full bg-green-500/80"></div>
+                    <div className="ml-4 text-xs text-gray-500 font-mono flex-grow text-center">gemini_analysis_preview.mp4</div>
+                </div>
+            
+                {/* Video Content Placeholder */}
+                <div className="aspect-video bg-gradient-to-br from-gray-800 to-black relative flex items-center justify-center overflow-hidden">
+                    {/* Animated Background Elements */}
+                    <div className="absolute inset-0 opacity-20">
+                        <div className="absolute top-1/4 left-1/4 w-32 h-32 bg-primary blur-3xl rounded-full animate-pulse"></div>
+                        <div className="absolute bottom-1/4 right-1/4 w-32 h-32 bg-accent blur-3xl rounded-full animate-pulse delay-1000"></div>
+                    </div>
+                    
+                    {/* Grid overlay */}
+                    <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px]"></div>
 
-         {/* Center Content */}
-         <div className="relative z-10 flex flex-col items-center gap-4">
-             <div className="w-20 h-20 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/20 shadow-[0_0_30px_rgba(103,58,183,0.3)] group-hover:scale-110 transition-transform duration-300 cursor-pointer">
-                 <Play size={32} className="text-white fill-white ml-1" />
-             </div>
-             <div className="glass px-4 py-2 rounded-full text-xs font-mono text-gray-300 border border-white/10">
-                 AI Analysis in Progress...
-             </div>
-         </div>
+                    {/* Center Content */}
+                    <div className="relative z-10 flex flex-col items-center gap-4">
+                        <div className="w-20 h-20 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/20 shadow-[0_0_30px_rgba(103,58,183,0.3)] group-hover:scale-110 transition-transform duration-300 cursor-pointer">
+                            <Play size={32} className="text-white fill-white ml-1" />
+                        </div>
+                        <div className="glass px-4 py-2 rounded-full text-xs font-mono text-gray-300 border border-white/10">
+                            AI Analysis in Progress...
+                        </div>
+                    </div>
 
-         {/* Fake Player Controls */}
-         <div className="absolute bottom-0 left-0 w-full h-12 bg-gradient-to-t from-black/80 to-transparent flex items-end px-6 py-4">
-            <div className="w-full space-y-2">
-               <div className="w-full h-1 bg-white/20 rounded-full overflow-hidden">
-                  <div className="h-full w-1/3 bg-primary rounded-full relative">
-                     <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 bg-white rounded-full shadow"></div>
-                  </div>
-               </div>
-               <div className="flex justify-between text-[10px] text-gray-400 font-mono">
-                  <span>02:14</span>
-                  <span>10:35</span>
-               </div>
+                    {/* Fake Player Controls */}
+                    <div className="absolute bottom-0 left-0 w-full h-12 bg-gradient-to-t from-black/80 to-transparent flex items-end px-6 py-4">
+                        <div className="w-full space-y-2">
+                            <div className="w-full h-1 bg-white/20 rounded-full overflow-hidden">
+                                <div className="h-full w-1/3 bg-primary rounded-full relative">
+                                    <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 bg-white rounded-full shadow"></div>
+                                </div>
+                            </div>
+                            <div className="flex justify-between text-[10px] text-gray-400 font-mono">
+                                <span>02:14</span>
+                                <span>10:35</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
-         </div>
-      </div>
-    </div>
-  </div>
-);
+        </div>
+    );
+};
 
 // --- Footer ---
 
@@ -1608,8 +1801,9 @@ const Footer = () => {
 
 const AppContent = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [view, setView] = useState<'landing' | 'dashboard' | 'history' | 'translator' | 'admin' | 'subscription' | 'bulk' | 'api_settings'>('landing');
+  const [view, setView] = useState<'landing' | 'dashboard' | 'history' | 'translator' | 'admin' | 'subscription' | 'bulk' | 'api_settings' | 'recorder'>('landing');
   const [loadedSummary, setLoadedSummary] = useState<SummaryData | null>(null);
+  const [landingUrl, setLandingUrl] = useState('');
   const { lang, theme, t } = useAppContext();
 
   const handleLoadSummary = (data: SummaryData) => {
@@ -1617,9 +1811,24 @@ const AppContent = () => {
       setView('dashboard');
   };
 
+  const navigateToDashboardWithUrl = (url: string) => {
+      setUser({ id: '1', email: 'guest@user.com', plan: 'Free', isAdmin: false });
+      setLandingUrl(url);
+      setView('dashboard');
+  };
+
   // Landing Page View
   const LandingPage = () => {
      const { t } = useAppContext();
+     const [inputUrl, setInputUrl] = useState('');
+     const [previewVideoId, setPreviewVideoId] = useState<string|null>(null);
+
+     useEffect(() => {
+        const id = getYouTubeID(inputUrl);
+        if (id) setPreviewVideoId(id);
+        else setPreviewVideoId(null);
+     }, [inputUrl]);
+
      return (
     <div className="min-h-screen bg-white dark:bg-dark text-gray-900 dark:text-white flex flex-col transition-colors duration-300">
        {/* Simple Navbar for Landing */}
@@ -1652,10 +1861,21 @@ const AppContent = () => {
           Get started for free with AI-powered analysis.
         </p>
         
-        <div className="flex flex-col md:flex-row gap-4 w-full max-w-xl mx-auto mb-12">
-            <Button onClick={() => { setUser({ id: '1', email: 'khalidwad46@gmail.com', plan: 'Pro', isAdmin: true }); setView('dashboard'); }} className="!py-4 text-lg w-full">
-              {t('extractSummarize')}
-            </Button>
+        {/* Interactive Input Area */}
+        <div className="w-full max-w-xl mx-auto mb-12 relative group">
+            <div className="absolute -inset-1 bg-gradient-to-r from-primary to-accent rounded-xl blur opacity-25 group-hover:opacity-50 transition duration-1000"></div>
+            <div className="relative bg-white dark:bg-gray-900 rounded-xl p-2 flex shadow-xl">
+                <input 
+                    type="text" 
+                    placeholder={t('pasteUrl')} 
+                    className="flex-grow bg-transparent border-none focus:ring-0 text-gray-800 dark:text-white px-4 py-3 outline-none"
+                    value={inputUrl}
+                    onChange={(e) => setInputUrl(e.target.value)}
+                />
+                <Button onClick={() => navigateToDashboardWithUrl(inputUrl)} className="!py-3 !rounded-lg whitespace-nowrap">
+                   {t('extractSummarize')}
+                </Button>
+            </div>
         </div>
 
         {/* Social Proof */}
@@ -1665,8 +1885,14 @@ const AppContent = () => {
            <div className="flex items-center gap-2"><Shield className="text-primary" size={16}/> SSL Encrypted</div>
         </div>
 
-        {/* Window Video Preview */}
-        <WindowVideoPreview />
+        {/* Window Video Preview - Functional if Link provided */}
+        <div className="w-full max-w-4xl mx-auto mt-16 perspective-1000">
+           {previewVideoId ? (
+               <VideoPlayerWindow videoId={previewVideoId} title={t('previewVideo')} />
+           ) : (
+               <WindowVideoPreview />
+           )}
+        </div>
 
       </div>
 
@@ -1772,7 +1998,8 @@ const AppContent = () => {
        <Sidebar currentView={view} setView={setView} user={user} setUser={setUser} />
        
        <main className="flex-1 overflow-y-auto relative">
-          {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} />}
+          {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} />}
+          {view === 'recorder' && <RecorderView />}
           {view === 'history' && <HistoryView onLoadSummary={handleLoadSummary} />}
           {view === 'bulk' && <BulkExtractView />}
           {view === 'api_settings' && <ApiSettingsView />}
