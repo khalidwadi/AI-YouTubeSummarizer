@@ -1,6 +1,28 @@
 import React, { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GoogleGenAI, Modality } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
+import { initializeApp } from "firebase/app";
+import { 
+  getAuth, 
+  signInWithPopup, 
+  GoogleAuthProvider, 
+  signOut, 
+  onAuthStateChanged,
+  User as FirebaseUser
+} from "firebase/auth";
+import { 
+  getFirestore, 
+  collection, 
+  addDoc, 
+  query, 
+  orderBy, 
+  onSnapshot, 
+  doc, 
+  setDoc, 
+  deleteDoc, 
+  getDoc,
+  serverTimestamp
+} from "firebase/firestore";
 import { 
   Play, 
   MessageSquare, 
@@ -72,9 +94,30 @@ import {
   Lock
 } from 'lucide-react';
 
+// --- Firebase Configuration ---
+const firebaseConfig = {
+  apiKey: "AIzaSyA3pk3eIgK_PR5aeKGhuZs59R373NOs6Mg",
+  authDomain: "ai-summarizer-ab249.firebaseapp.com",
+  projectId: "ai-summarizer-ab249",
+  storageBucket: "ai-summarizer-ab249.firebasestorage.app",
+  messagingSenderId: "1015966779492",
+  appId: "1:1015966779492:web:579650b28c83824673b771",
+  measurementId: "G-G76MQXKRC5"
+};
+
+// Initialize Firebase (safely)
+let app, auth, db;
+try {
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+} catch (e) {
+    console.error("Firebase init error:", e);
+}
+
 // --- Configuration & Types ---
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY || '' });
+const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 
 // --- Localization ---
 
@@ -85,7 +128,7 @@ const TRANSLATIONS = {
   en: {
     appTitle: 'AI YouTube',
     appTitleSuffix: 'Summarizer',
-    login: 'Login',
+    login: 'Login with Google',
     dashboard: 'Dashboard',
     admin: 'Admin',
     upgrade: 'Upgrade',
@@ -201,12 +244,15 @@ const TRANSLATIONS = {
     unlimitedAccess: 'Unlimited Access',
     advancedAI: 'Advanced AI Models',
     fastProcessing: 'Fast Processing',
-    prioritySupport: 'Priority Support'
+    prioritySupport: 'Priority Support',
+    firebaseConfigError: 'Firebase not configured. Check console.',
+    loginToSave: 'Login to save history',
+    sources: 'Sources'
   },
   ar: {
     appTitle: 'ملخص يوتيوب',
     appTitleSuffix: 'بالذكاء الاصطناعي',
-    login: 'تسجيل الدخول',
+    login: 'دخول عبر Google',
     dashboard: 'لوحة التحكم',
     admin: 'الإدارة',
     upgrade: 'ترقية',
@@ -322,7 +368,10 @@ const TRANSLATIONS = {
     unlimitedAccess: 'وصول غير محدود',
     advancedAI: 'نماذج ذكاء اصطناعي متقدمة',
     fastProcessing: 'معالجة سريعة',
-    prioritySupport: 'دعم ذو أولوية'
+    prioritySupport: 'دعم ذو أولوية',
+    firebaseConfigError: 'لم يتم تكوين Firebase. تحقق من وحدة التحكم.',
+    loginToSave: 'سجل الدخول لحفظ السجل',
+    sources: 'المصادر'
   }
 };
 
@@ -351,13 +400,15 @@ const useAppContext = () => useContext(AppContext);
 // --- Interfaces ---
 
 interface UserProfile {
-  id: string;
+  id: string; // This will map to Firebase uid
   email: string;
   plan: 'Free' | 'Pro';
   isAdmin: boolean;
+  photoURL?: string;
 }
 
 interface SummaryData {
+  id?: string; // Firestore ID
   metadata: {
     title: string;
     channel: string;
@@ -375,6 +426,7 @@ interface SummaryData {
   };
   transcript: string;
   timestamp: number;
+  sources?: Array<{uri: string, title: string}>;
 }
 
 interface ChatMessage {
@@ -553,7 +605,7 @@ const VideoPlayerWindow = ({ videoId, title }: { videoId: string, title?: string
 
 // --- Sub-Views ---
 
-const Sidebar = ({ currentView, setView, user, setUser }: any) => {
+const Sidebar = ({ currentView, setView, user, setUser, onLogin }: any) => {
   const { t, lang, theme, toggleTheme, setLang } = useAppContext();
   
   const menuItems = [
@@ -623,11 +675,15 @@ const Sidebar = ({ currentView, setView, user, setUser }: any) => {
         {user ? (
           <div className="bg-gray-100 dark:bg-white/5 rounded-xl p-3">
              <div className="flex items-center gap-3 mb-3">
-               <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-primary to-accent flex items-center justify-center font-bold text-white">
-                  {user.email[0].toUpperCase()}
-               </div>
+               {user.photoURL ? (
+                   <img src={user.photoURL} alt="profile" className="w-10 h-10 rounded-full border border-gray-200 dark:border-white/10" />
+               ) : (
+                   <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-primary to-accent flex items-center justify-center font-bold text-white">
+                      {user.email?.[0]?.toUpperCase() || 'U'}
+                   </div>
+               )}
                <div className="overflow-hidden">
-                 <div className="text-sm font-bold text-gray-800 dark:text-white truncate">{user.email.split('@')[0]}</div>
+                 <div className="text-sm font-bold text-gray-800 dark:text-white truncate" title={user.email}>{user.email?.split('@')[0]}</div>
                  <div className="text-xs text-gray-500 dark:text-gray-400">{user.plan} Plan</div>
                </div>
              </div>
@@ -636,12 +692,12 @@ const Sidebar = ({ currentView, setView, user, setUser }: any) => {
                    <Sparkles size={12} className="mx-1"/> {t('upgrade')}
                 </Button>
              )}
-             <Button variant="ghost" className="w-full !py-1 !text-xs !justify-start text-red-500 hover:bg-red-500/10" onClick={() => { setUser(null); setView('landing'); }}>
+             <Button variant="ghost" className="w-full !py-1 !text-xs !justify-start text-red-500 hover:bg-red-500/10" onClick={() => { auth?.signOut(); setView('landing'); }}>
                <LogOut size={12} className="mx-1"/> {t('logout')}
              </Button>
           </div>
         ) : (
-          <Button variant="primary" className="w-full" onClick={() => setUser({ id: '1', email: 'khalidwad46@gmail.com', plan: 'Pro', isAdmin: true })}>
+          <Button variant="primary" className="w-full" onClick={onLogin}>
              {t('login')}
           </Button>
         )}
@@ -680,15 +736,32 @@ const SubscriptionView = ({ user, setUser, setView }: any) => {
         }
     ];
 
-    const handlePayment = (e: React.FormEvent) => {
+    const handlePayment = async (e: React.FormEvent) => {
         e.preventDefault();
         setProcessing(true);
-        setTimeout(() => {
+        try {
+            // Mock payment processing
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            
+            if (user && db) {
+                // Update Firestore
+                await setDoc(doc(db, "users", user.id), {
+                    plan: 'Pro'
+                }, { merge: true });
+                
+                // Optimistic UI Update
+                setUser({ ...user, plan: 'Pro' });
+                alert("Upgrade Successful! Welcome to Pro.");
+                setShowPayment(false);
+            } else {
+                alert("Please login to upgrade.");
+            }
+        } catch (error) {
+            console.error("Payment failed", error);
+            alert("Payment failed. Please try again.");
+        } finally {
             setProcessing(false);
-            setUser({ ...user, plan: 'Pro' });
-            setShowPayment(false);
-            alert("Upgrade Successful! Welcome to Pro.");
-        }, 1500);
+        }
     };
 
     if (showPayment) {
@@ -848,7 +921,7 @@ const SubscriptionView = ({ user, setUser, setView }: any) => {
     );
 };
 
-const RecorderView = () => {
+const RecorderView = ({ user }: { user: UserProfile | null }) => {
     const { t } = useAppContext();
     const [isRecording, setIsRecording] = useState(false);
     const [isTranscribing, setIsTranscribing] = useState(false);
@@ -857,25 +930,53 @@ const RecorderView = () => {
     const chunksRef = useRef<Blob[]>([]);
 
     useEffect(() => {
-        const saved = localStorage.getItem('yt_sound_records');
-        if (saved) setRecords(JSON.parse(saved));
-    }, []);
+        if (!user || !db) {
+            // Fallback to local storage if not logged in or no DB
+            const saved = localStorage.getItem('yt_sound_records');
+            if (saved) setRecords(JSON.parse(saved));
+            return;
+        }
 
-    const saveRecord = (text: string) => {
-        const newRecord: SoundRecord = {
-            id: crypto.randomUUID(),
-            timestamp: Date.now(),
-            text: text
-        };
-        const updated = [newRecord, ...records];
-        setRecords(updated);
-        localStorage.setItem('yt_sound_records', JSON.stringify(updated));
+        const q = query(collection(db, "users", user.id, "records"), orderBy("timestamp", "desc"));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SoundRecord));
+            setRecords(fetched);
+        });
+        return () => unsubscribe();
+    }, [user]);
+
+    const saveRecord = async (text: string) => {
+        if (!user || !db) {
+            // Local Storage fallback
+            const newRecord: SoundRecord = {
+                id: crypto.randomUUID(),
+                timestamp: Date.now(),
+                text: text
+            };
+            const updated = [newRecord, ...records];
+            setRecords(updated);
+            localStorage.setItem('yt_sound_records', JSON.stringify(updated));
+            return;
+        }
+
+        try {
+            await addDoc(collection(db, "users", user.id, "records"), {
+                text,
+                timestamp: Date.now()
+            });
+        } catch (e) {
+            console.error("Error saving record:", e);
+        }
     };
 
-    const deleteRecord = (id: string) => {
-        const updated = records.filter(r => r.id !== id);
-        setRecords(updated);
-        localStorage.setItem('yt_sound_records', JSON.stringify(updated));
+    const deleteRecord = async (id: string) => {
+        if (!user || !db) {
+            const updated = records.filter(r => r.id !== id);
+            setRecords(updated);
+            localStorage.setItem('yt_sound_records', JSON.stringify(updated));
+            return;
+        }
+        await deleteDoc(doc(db, "users", user.id, "records", id));
     };
 
     const startRecording = async () => {
@@ -967,6 +1068,7 @@ const RecorderView = () => {
 
              <div className="grid gap-4">
                  <h2 className="text-xl font-bold text-gray-800 dark:text-white flex items-center gap-2"><Radio size={20}/> {t('recent')}</h2>
+                 {!user && !db && <div className="text-xs text-orange-500 mb-2">{t('loginToSave')}</div>}
                  {records.length === 0 ? (
                      <div className="text-center py-8 text-gray-500 italic">{t('noRecords')}</div>
                  ) : (
@@ -990,21 +1092,38 @@ const RecorderView = () => {
     );
 };
 
-const HistoryView = ({ onLoadSummary }: { onLoadSummary: (data: SummaryData) => void }) => {
+const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: SummaryData) => void, user: UserProfile | null }) => {
     const { t } = useAppContext();
     const [history, setHistory] = useState<SummaryData[]>([]);
 
     useEffect(() => {
-        const saved = localStorage.getItem('yt_summary_history');
-        if (saved) {
-            setHistory(JSON.parse(saved).sort((a: any, b: any) => b.timestamp - a.timestamp));
+        if (!user || !db) {
+            // Local fallback
+            const saved = localStorage.getItem('yt_summary_history');
+            if (saved) {
+                setHistory(JSON.parse(saved).sort((a: any, b: any) => b.timestamp - a.timestamp));
+            }
+            return;
         }
-    }, []);
 
-    const handleDelete = (timestamp: number) => {
-        const newHistory = history.filter(h => h.timestamp !== timestamp);
-        setHistory(newHistory);
-        localStorage.setItem('yt_summary_history', JSON.stringify(newHistory));
+        const q = query(collection(db, "users", user.id, "history"), orderBy("timestamp", "desc"));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SummaryData));
+            setHistory(fetched);
+        });
+        return () => unsubscribe();
+    }, [user]);
+
+    const handleDelete = async (item: SummaryData) => {
+        if (!user || !db) {
+            const newHistory = history.filter(h => h.timestamp !== item.timestamp);
+            setHistory(newHistory);
+            localStorage.setItem('yt_summary_history', JSON.stringify(newHistory));
+            return;
+        }
+        if (item.id) {
+            await deleteDoc(doc(db, "users", user.id, "history", item.id));
+        }
     };
 
     return (
@@ -1013,6 +1132,8 @@ const HistoryView = ({ onLoadSummary }: { onLoadSummary: (data: SummaryData) => 
                 <History className="text-primary"/> {t('history')}
             </h1>
             
+            {!user && !db && <div className="text-xs text-orange-500 bg-orange-500/10 p-2 rounded">{t('loginToSave')}</div>}
+
             {history.length === 0 ? (
                 <div className="text-center py-20 text-gray-500 dark:text-gray-400">
                     <History size={64} className="mx-auto mb-4 opacity-50"/>
@@ -1021,7 +1142,7 @@ const HistoryView = ({ onLoadSummary }: { onLoadSummary: (data: SummaryData) => 
             ) : (
                 <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {history.map((item) => (
-                        <Card key={item.timestamp} className="flex flex-col h-full hover:border-primary/50 transition-colors group">
+                        <Card key={item.id || item.timestamp} className="flex flex-col h-full hover:border-primary/50 transition-colors group">
                              <div className="aspect-video bg-gray-100 dark:bg-black/50 rounded-lg mb-4 overflow-hidden relative">
                                 <img src={`https://img.youtube.com/vi/${item.metadata.videoId}/hqdefault.jpg`} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" alt="thumbnail"/>
                                 <div className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded">{item.metadata.length}</div>
@@ -1030,7 +1151,7 @@ const HistoryView = ({ onLoadSummary }: { onLoadSummary: (data: SummaryData) => 
                              <p className="text-xs text-gray-500 mb-4">{new Date(item.timestamp).toLocaleDateString()}</p>
                              <div className="mt-auto flex gap-2">
                                  <Button onClick={() => onLoadSummary(item)} className="flex-1 !py-1.5 !text-xs">{t('load')}</Button>
-                                 <Button variant="ghost" onClick={() => handleDelete(item.timestamp)} className="!p-2 text-red-500 hover:bg-red-50"><Trash2 size={16}/></Button>
+                                 <Button variant="ghost" onClick={() => handleDelete(item)} className="!p-2 text-red-500 hover:bg-red-50"><Trash2 size={16}/></Button>
                              </div>
                         </Card>
                     ))}
@@ -1443,8 +1564,13 @@ const Dashboard = ({ user, initialData, initialUrl }: any) => {
             }
 
             const prompt = `
-              Analyze the following YouTube video content.
-              Transcript: ${transcriptText.substring(0, 30000)}... (truncated)
+              Analyze the following YouTube video content for video ID ${videoId}.
+              
+              If the transcript is provided below, use it. 
+              If the transcript is empty or insufficient, search the web to find details, summary, and context about this video.
+              
+              Transcript:
+              "${transcriptText.substring(0, 30000)}"
 
               Provide a JSON response with:
               - summary: { short, detailed, explanation, bullets (array), chapters }
@@ -1454,29 +1580,46 @@ const Dashboard = ({ user, initialData, initialUrl }: any) => {
             const response = await ai.models.generateContent({
                 model: 'gemini-3-flash-preview',
                 contents: prompt,
-                config: { responseMimeType: 'application/json' }
+                config: { 
+                    responseMimeType: 'application/json',
+                    tools: [{ googleSearch: {} }] 
+                }
             });
             
             const result = JSON.parse(response.text || '{}');
-            setData({
-                metadata: result.metadata,
-                summary: result.summary,
-                transcript: transcriptText,
-                timestamp: Date.now()
-            });
             
-            const history = JSON.parse(localStorage.getItem('yt_summary_history') || '[]');
-            history.push({
+            // Extract grounding metadata if available
+            const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+            const sources = groundingChunks
+                .map((chunk: any) => chunk.web ? { uri: chunk.web.uri, title: chunk.web.title } : null)
+                .filter((source: any) => source);
+
+            const summaryData: SummaryData = {
                 metadata: result.metadata,
                 summary: result.summary,
-                transcript: transcriptText,
-                timestamp: Date.now()
-            });
-            localStorage.setItem('yt_summary_history', JSON.stringify(history));
+                transcript: transcriptText || "Transcript not available directly. Summary generated via AI search.",
+                timestamp: Date.now(),
+                sources: sources
+            };
+            setData(summaryData);
+            
+            // Save to Firestore if user is logged in
+            if (user && db) {
+                try {
+                    await addDoc(collection(db, "users", user.id, "history"), summaryData);
+                } catch (e) {
+                    console.error("Failed to save history to DB", e);
+                }
+            } else {
+                // Fallback local storage
+                const history = JSON.parse(localStorage.getItem('yt_summary_history') || '[]');
+                history.push(summaryData);
+                localStorage.setItem('yt_summary_history', JSON.stringify(history));
+            }
 
          } catch (e) {
              console.error(e);
-             alert("Failed to extract/summarize.");
+             alert("Failed to extract/summarize. Please check the URL or try again.");
          } finally {
              setLoading(false);
          }
@@ -1542,6 +1685,28 @@ const Dashboard = ({ user, initialData, initialUrl }: any) => {
                                 )}
                             </div>
                         </Card>
+                        
+                        {/* Sources Section */}
+                        {data.sources && data.sources.length > 0 && (
+                            <Card>
+                                <h3 className="font-bold text-gray-800 dark:text-white mb-2 flex items-center gap-2">
+                                    <Globe size={16} className="text-primary"/> {t('sources')}
+                                </h3>
+                                <div className="space-y-1">
+                                    {data.sources.map((source, idx) => (
+                                        <a 
+                                            key={idx} 
+                                            href={source.uri} 
+                                            target="_blank" 
+                                            rel="noopener noreferrer" 
+                                            className="block text-sm text-blue-500 hover:underline truncate"
+                                        >
+                                            {source.title || source.uri}
+                                        </a>
+                                    ))}
+                                </div>
+                            </Card>
+                        )}
                     </div>
                     
                     <div className="space-y-6">
@@ -1583,13 +1748,74 @@ const AppContent = () => {
   const [landingUrl, setLandingUrl] = useState('');
   const { lang, theme, t } = useAppContext();
 
+  // Listen to Auth State Changes
+  useEffect(() => {
+      if (!auth) return;
+      const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+          if (firebaseUser) {
+              // Get User Profile from Firestore to know Plan/Admin status
+              const userDocRef = doc(db, "users", firebaseUser.uid);
+              const userSnap = await getDoc(userDocRef);
+              
+              if (userSnap.exists()) {
+                  const userData = userSnap.data();
+                  setUser({
+                      id: firebaseUser.uid,
+                      email: firebaseUser.email || '',
+                      plan: userData.plan || 'Free',
+                      isAdmin: userData.isAdmin || false,
+                      photoURL: firebaseUser.photoURL || undefined
+                  });
+              } else {
+                  // New User - Create default profile
+                  const newUser: UserProfile = {
+                      id: firebaseUser.uid,
+                      email: firebaseUser.email || '',
+                      plan: 'Free',
+                      isAdmin: false,
+                      photoURL: firebaseUser.photoURL || undefined
+                  };
+                  await setDoc(userDocRef, {
+                      email: newUser.email,
+                      plan: newUser.plan,
+                      isAdmin: newUser.isAdmin,
+                      createdAt: serverTimestamp()
+                  });
+                  setUser(newUser);
+              }
+              if (view === 'landing') setView('dashboard');
+          } else {
+              setUser(null);
+              // if (view !== 'landing') setView('landing'); // Optional: force redirect on logout
+          }
+      });
+      return () => unsubscribe();
+  }, []);
+
+  const handleLogin = async () => {
+      if (!auth) {
+          alert("Firebase config missing in index.tsx");
+          return;
+      }
+      const provider = new GoogleAuthProvider();
+      try {
+          await signInWithPopup(auth, provider);
+      } catch (error) {
+          console.error("Login failed", error);
+      }
+  };
+
   const handleLoadSummary = (data: SummaryData) => {
       setLoadedSummary(data);
       setView('dashboard');
   };
 
   const navigateToDashboardWithUrl = (url: string) => {
-      setUser({ id: '1', email: 'guest@user.com', plan: 'Free', isAdmin: false });
+      // If not logged in, they can still try as guest (conceptually), or force login.
+      // For now we allow guest extraction but maybe limit features later.
+      if (!user) {
+          // Optional: handleLogin(); return;
+      }
       setLandingUrl(url);
       setView('dashboard');
   };
@@ -1614,7 +1840,12 @@ const AppContent = () => {
              <Cpu className="text-primary w-8 h-8" />
              <span className="text-xl font-display font-bold tracking-tight">{t('appTitle')}<span className="text-primary">{t('appTitleSuffix')}</span></span>
           </div>
-          <Button onClick={() => { setUser({ id: '1', email: 'khalidwad46@gmail.com', plan: 'Pro', isAdmin: true }); setView('dashboard'); }}>{t('login')}</Button>
+          <Button onClick={() => { 
+              if (user) setView('dashboard');
+              else handleLogin();
+          }}>
+              {user ? t('dashboard') : t('login')}
+          </Button>
        </nav>
 
        {/* Hero Section */}
@@ -1814,12 +2045,12 @@ const AppContent = () => {
   // App Layout with Sidebar
   return (
     <div className={`flex h-screen bg-white dark:bg-dark transition-colors duration-300 overflow-hidden ${lang === 'ar' ? 'rtl' : 'ltr'}`}>
-       <Sidebar currentView={view} setView={setView} user={user} setUser={setUser} />
+       <Sidebar currentView={view} setView={setView} user={user} setUser={setUser} onLogin={handleLogin} />
        
        <main className="flex-1 overflow-y-auto relative">
           {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} />}
-          {view === 'recorder' && <RecorderView />}
-          {view === 'history' && <HistoryView onLoadSummary={handleLoadSummary} />}
+          {view === 'recorder' && <RecorderView user={user} />}
+          {view === 'history' && <HistoryView onLoadSummary={handleLoadSummary} user={user} />}
           {view === 'bulk' && <BulkExtractView />}
           {view === 'api_settings' && <ApiSettingsView />}
           {view === 'translator' && <TranslatorView />}
