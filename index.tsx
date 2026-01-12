@@ -54,7 +54,14 @@ import {
   PlusCircle,
   Database,
   AlertTriangle,
-  BarChart3
+  BarChart3,
+  FileDown,
+  Info,
+  Eye,
+  Calendar,
+  Clock,
+  BookOpen,
+  Type
 } from 'lucide-react';
 
 // --- Configuration & Types ---
@@ -124,6 +131,16 @@ const TRANSLATIONS = {
     createUser: 'Create User',
     backupData: 'Backup Data',
     maintenanceMode: 'Maintenance Mode',
+    downloadText: 'Download Text',
+    share: 'Share',
+    analysis: 'Analysis',
+    videoDetails: 'Video Details',
+    channel: 'Channel',
+    views: 'Views',
+    published: 'Published',
+    duration: 'Duration',
+    watchOnYoutube: 'Watch on YouTube',
+    textSize: 'Text Size',
   },
   ar: {
     appTitle: 'ملخص يوتيوب',
@@ -182,6 +199,16 @@ const TRANSLATIONS = {
     createUser: 'إضافة مستخدم',
     backupData: 'نسخ احتياطي',
     maintenanceMode: 'وضع الصيانة',
+    downloadText: 'تحميل النص',
+    share: 'مشاركة',
+    analysis: 'تحليل وشرح',
+    videoDetails: 'تفاصيل الفيديو',
+    channel: 'القناة',
+    views: 'المشاهدات',
+    published: 'تاريخ النشر',
+    duration: 'المدة',
+    watchOnYoutube: 'مشاهدة على YouTube',
+    textSize: 'حجم الخط',
   }
 };
 
@@ -217,11 +244,20 @@ interface UserProfile {
 }
 
 interface SummaryData {
-  title?: string;
-  short: string;
-  detailed: string;
-  bullets: string[];
-  chapters: string;
+  metadata: {
+    title: string;
+    channel: string;
+    views: string;
+    publishDate: string;
+    length: string;
+  };
+  summary: {
+    short: string;
+    detailed: string;
+    explanation: string;
+    bullets: string[];
+    chapters: string;
+  };
   transcript: string;
 }
 
@@ -233,6 +269,13 @@ interface ChatMessage {
 const VOICES = ['Kore', 'Puck', 'Fenrir', 'Charon'];
 
 // --- Helpers ---
+
+const getYouTubeID = (url: string) => {
+    if (!url) return null;
+    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+    const match = url.match(regExp);
+    return (match && match[2].length === 11) ? match[2] : null;
+};
 
 const createWavBlob = (pcmData: Int16Array, sampleRate: number = 24000) => {
   const numChannels = 1;
@@ -266,13 +309,13 @@ const createWavBlob = (pcmData: Int16Array, sampleRate: number = 24000) => {
 // --- UI Components ---
 
 const Button = ({ children, onClick, variant = 'primary', className = '', disabled = false, title = '' }: any) => {
-  const base = "px-6 py-2 rounded-lg font-display font-bold transition-all duration-200 flex items-center gap-2 justify-center disabled:opacity-50 disabled:cursor-not-allowed";
+  const base = "px-6 py-2 rounded-lg font-display font-bold transition-all duration-200 flex items-center gap-2 justify-center disabled:opacity-50 disabled:cursor-not-allowed active:scale-95";
   
   const variants = {
-    primary: "bg-primary hover:bg-primary-dark text-white shadow-lg shadow-primary/30",
-    accent: "bg-accent hover:bg-purple-400 text-white shadow-lg shadow-accent/30",
-    outline: "border-2 border-primary text-primary dark:text-primary hover:bg-primary/10 dark:hover:bg-primary/20",
-    ghost: "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
+    primary: "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg shadow-indigo-500/20",
+    accent: "bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white shadow-lg shadow-pink-500/20",
+    outline: "border-2 border-primary text-primary dark:text-primary hover:bg-primary/5 dark:hover:bg-primary/10",
+    ghost: "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5"
   };
   
   return (
@@ -293,6 +336,48 @@ const Card = ({ children, className = '' }: any) => (
   </div>
 );
 
+// --- Custom Player Window ---
+
+const VideoPlayerWindow = ({ videoId, title }: { videoId: string, title?: string }) => {
+  const { t } = useAppContext();
+  return (
+    <div className="relative bg-gray-900 rounded-xl border border-white/10 shadow-2xl overflow-hidden group w-full mb-6">
+        {/* Window Header */}
+        <div className="h-9 bg-gray-800/90 border-b border-white/5 flex items-center px-4 justify-between backdrop-blur-sm">
+          <div className="flex items-center gap-2">
+            <div className="w-2.5 h-2.5 rounded-full bg-red-500/80"></div>
+            <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80"></div>
+            <div className="w-2.5 h-2.5 rounded-full bg-green-500/80"></div>
+          </div>
+          <div className="text-[10px] text-gray-500 font-mono absolute left-1/2 -translate-x-1/2 max-w-[50%] truncate">
+              {title || `player_${videoId}.exe`}
+          </div>
+          <a 
+             href={`https://www.youtube.com/watch?v=${videoId}`} 
+             target="_blank" 
+             rel="noopener noreferrer"
+             className="flex items-center gap-1.5 text-[10px] font-bold text-white bg-red-600 hover:bg-red-700 px-2 py-1 rounded transition-colors"
+          >
+             {t('watchOnYoutube')} <ExternalLink size={10} />
+          </a>
+        </div>
+        {/* Video Iframe */}
+        <div className="aspect-video bg-black relative">
+          <iframe 
+              width="100%" 
+              height="100%" 
+              src={`https://www.youtube.com/embed/${videoId}?autoplay=1&modestbranding=1&rel=0`} 
+              title="YouTube video player" 
+              frameBorder="0" 
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+              allowFullScreen
+              className="relative z-10"
+          ></iframe>
+        </div>
+    </div>
+  );
+};
+
 // --- Sub-Views ---
 
 const Sidebar = ({ currentView, setView, user, setUser }: any) => {
@@ -309,9 +394,9 @@ const Sidebar = ({ currentView, setView, user, setUser }: any) => {
   }
 
   return (
-    <div className="w-64 flex-shrink-0 h-screen sticky top-0 bg-white dark:bg-dark border-e border-gray-200 dark:border-white/10 flex flex-col transition-colors duration-300 z-40 sidebar-scroll overflow-y-auto">
+    <div className="w-64 flex-shrink-0 h-screen sticky top-0 bg-white dark:bg-dark border-e border-gray-200 dark:border-white/5 flex flex-col transition-colors duration-300 z-40 sidebar-scroll overflow-y-auto">
       {/* Brand */}
-      <div className="p-6 border-b border-gray-200 dark:border-white/10 flex items-center gap-2">
+      <div className="p-6 border-b border-gray-200 dark:border-white/5 flex items-center gap-2">
         <Cpu className="text-primary w-8 h-8" />
         <span className="text-lg font-display font-bold text-gray-800 dark:text-white">
           {t('appTitle')}<span className="text-primary">{t('appTitleSuffix')}</span>
@@ -337,7 +422,7 @@ const Sidebar = ({ currentView, setView, user, setUser }: any) => {
       </nav>
 
       {/* User & Settings */}
-      <div className="p-4 border-t border-gray-200 dark:border-white/10 space-y-4">
+      <div className="p-4 border-t border-gray-200 dark:border-white/5 space-y-4">
         
         {/* Toggles */}
         <div className="flex gap-2">
@@ -642,6 +727,7 @@ const Dashboard = ({ user }: any) => {
   const { t, lang } = useAppContext();
   // App State
   const [url, setUrl] = useState('');
+  const [videoId, setVideoId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [sources, setSources] = useState<any[]>([]);
@@ -650,6 +736,7 @@ const Dashboard = ({ user }: any) => {
   const [chatInput, setChatInput] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [textSize, setTextSize] = useState<'text-sm' | 'text-base' | 'text-lg'>('text-base');
   
   // Audio State
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
@@ -657,6 +744,12 @@ const Dashboard = ({ user }: any) => {
   const [audioBlobUrl, setAudioBlobUrl] = useState<string | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+
+  // Update videoId when url changes
+  useEffect(() => {
+    const id = getYouTubeID(url);
+    if (id) setVideoId(id);
+  }, [url]);
 
   // --- Functions ---
   const generateSummary = async (videoUrl: string) => {
@@ -667,25 +760,38 @@ const Dashboard = ({ user }: any) => {
     setChatHistory([]);
     setAudioBlobUrl(null);
     if (audioSourceRef.current) {
-        audioSourceRef.current.stop();
+        try { audioSourceRef.current.stop(); } catch(e) {}
         setIsPlayingAudio(false);
     }
     
+    // Updated Prompt to get Metadata and Detailed Explanation
     const prompt = `
       You are an AI specialized in analyzing YouTube videos.
       TARGET VIDEO URL: ${videoUrl}
+      
       TASK:
-      1. Use Google Search to find this EXACT video.
-      2. Extract/Reconstruct transcript.
-      3. Summarize.
-      OUTPUT JSON:
+      1. Use Google Search to find this EXACT video and extract metadata (channel, views, date, length).
+      2. Reconstruct the full transcript.
+      3. Create a comprehensive educational explanation/analysis.
+      4. Summarize the content.
+
+      OUTPUT JSON FORMAT:
       {
-        "title": "Exact Title",
-        "short": "2-3 sentences.",
-        "detailed": "3 paragraphs.",
-        "bullets": ["Point 1", "Point 2"],
-        "chapters": "00:00 Intro...",
-        "transcript": "Full text..."
+        "metadata": {
+          "title": "Exact Title",
+          "channel": "Channel Name",
+          "views": "View Count (approx)",
+          "publishDate": "Publish Date",
+          "length": "Duration"
+        },
+        "summary": {
+          "short": "2-3 sentences.",
+          "detailed": "3 paragraphs.",
+          "explanation": "Deep dive explanation and analysis of the video content, explaining complex terms if any.",
+          "bullets": ["Point 1", "Point 2"],
+          "chapters": "00:00 Intro..."
+        },
+        "transcript": "Full text transcript..."
       }
     `;
 
@@ -705,7 +811,7 @@ const Dashboard = ({ user }: any) => {
       if (response.text) {
         const data = JSON.parse(response.text);
         setSummary(data);
-        setChatHistory([{ role: 'model', text: `${t('contextLoaded')}: "${data.title}".` }]);
+        setChatHistory([{ role: 'model', text: `${t('contextLoaded')}: "${data.metadata?.title || 'Video'}".` }]);
         setActiveTab('Short');
       }
     } catch (error) {
@@ -718,10 +824,12 @@ const Dashboard = ({ user }: any) => {
 
   const playText = async (text: string, voiceName: string = 'Kore') => {
     if (!text) return;
+    // Stop any existing playback
     if (audioSourceRef.current) {
-        audioSourceRef.current.stop();
+        try { audioSourceRef.current.stop(); } catch (e) {}
         setIsPlayingAudio(false);
     }
+    
     try {
       setIsPlayingAudio(true);
       const response = await ai.models.generateContent({
@@ -734,10 +842,15 @@ const Dashboard = ({ user }: any) => {
       });
       const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
       if (base64Audio) {
-         if (!audioContextRef.current) audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+         if (!audioContextRef.current) {
+             audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({sampleRate: 24000});
+         }
          const ctx = audioContextRef.current;
+         if (ctx.state === 'suspended') await ctx.resume();
+
          const bytes = Uint8Array.from(atob(base64Audio), c => c.charCodeAt(0));
          const pcm16 = new Int16Array(bytes.buffer);
+         
          const audioBuffer = ctx.createBuffer(1, pcm16.length, 24000);
          const channelData = audioBuffer.getChannelData(0);
          for (let i = 0; i < pcm16.length; i++) channelData[i] = pcm16[i] / 32768.0;
@@ -757,14 +870,27 @@ const Dashboard = ({ user }: any) => {
   };
 
   const playSummaryAudio = async () => {
-    const textToRead = activeTab === 'Detailed' ? summary?.detailed : summary?.short;
+    // Prioritize Short and Detailed summary outputs for TTS
+    let textToRead = '';
+    if (activeTab === 'Detailed') {
+        textToRead = summary?.summary.detailed || '';
+    } else {
+        // Default to Short summary for 'Short' tab and as a fallback for others
+        textToRead = summary?.summary.short || '';
+    }
+
     if (!textToRead) return;
+
     if (isPlayingAudio) {
-      if (audioSourceRef.current) audioSourceRef.current.stop();
+      if (audioSourceRef.current) {
+          try { audioSourceRef.current.stop(); } catch(e) {}
+      }
       setIsPlayingAudio(false);
       return;
     }
+
     if (audioBlobUrl) { URL.revokeObjectURL(audioBlobUrl); setAudioBlobUrl(null); }
+    
     const pcmData = await playText(textToRead, selectedVoice);
     if (pcmData) {
         const wavBlob = createWavBlob(pcmData, 24000);
@@ -784,7 +910,7 @@ const Dashboard = ({ user }: any) => {
         history: newHistory.map(m => ({ role: m.role, parts: [{ text: m.text }] })),
         config: { tools: [{ googleSearch: {} }] }
       });
-      const contextMsg = summary ? `Video: ${summary.title}\nSummary: ${summary.short}\nUser: ${msg}` : msg;
+      const contextMsg = summary ? `Video: ${summary.metadata.title}\nSummary: ${summary.summary.short}\nUser: ${msg}` : msg;
       const result = await chat.sendMessage({ message: contextMsg });
       const responseText = result.text || "No response.";
       setChatHistory([...newHistory, { role: 'model', text: responseText }]);
@@ -810,9 +936,87 @@ const Dashboard = ({ user }: any) => {
     recognition.start();
   };
 
+  const getCurrentContent = () => {
+    if (!summary) return '';
+    switch (activeTab) {
+      case 'Short': return summary.summary.short || '';
+      case 'Detailed': return summary.summary.detailed || '';
+      case 'Analysis': return summary.summary.explanation || '';
+      case 'Bullets': return Array.isArray(summary.summary.bullets) ? summary.summary.bullets.join('\n• ') : summary.summary.bullets || '';
+      case 'Chapters': return summary.summary.chapters || '';
+      case 'Transcript': return summary.transcript || '';
+      default: return '';
+    }
+  };
+
+  const handleCopy = async () => {
+    const text = getCurrentContent();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error('Failed to copy', err);
+    }
+  };
+
+  const handleShare = async () => {
+    // Attempt to share audio file if available
+    if (audioBlobUrl && navigator.canShare) {
+        try {
+            const response = await fetch(audioBlobUrl);
+            const blob = await response.blob();
+            const file = new File([blob], `${summary?.metadata.title.slice(0, 20) || 'summary'}.wav`, { type: 'audio/wav' });
+            
+            if (navigator.canShare({ files: [file] })) {
+                await navigator.share({
+                    files: [file],
+                    title: summary?.metadata.title || 'Audio Summary',
+                    text: 'Listen to this AI summary!',
+                });
+                return;
+            }
+        } catch (e) {
+            console.warn("Audio sharing failed, falling back to text.", e);
+        }
+    }
+
+    // Fallback to text sharing
+    const text = getCurrentContent();
+    if (!text) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: summary?.metadata.title || 'Summary',
+          text: text.substring(0, 10000), // Limits usually apply
+        });
+      } catch (err) {
+        console.log('Share cancelled');
+      }
+    } else {
+      handleCopy();
+    }
+  };
+
+  const handleDownloadText = () => {
+    const text = getCurrentContent();
+    if (!text) return;
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(summary?.metadata.title || 'summary').substring(0, 20)}_content.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const tabs = [
     { id: 'Short', label: t('short') },
     { id: 'Detailed', label: t('detailed') },
+    { id: 'Analysis', label: t('analysis') },
     { id: 'Bullets', label: t('bullets') },
     { id: 'Chapters', label: t('chapters') },
     { id: 'Transcript', label: t('transcript') },
@@ -824,6 +1028,10 @@ const Dashboard = ({ user }: any) => {
         
         {/* Left Column */}
         <div className="lg:col-span-2 space-y-6 flex flex-col h-full">
+          {videoId && (
+             <VideoPlayerWindow videoId={videoId} title={summary?.metadata.title} />
+          )}
+
           <Card className="flex-shrink-0">
             <div className="flex gap-4">
               <div className="relative flex-grow">
@@ -864,6 +1072,15 @@ const Dashboard = ({ user }: any) => {
                     
                     {/* Controls */}
                     <div className="p-2 flex items-center gap-2">
+                       {/* Text Size Controls */}
+                       <div className="flex items-center bg-gray-100 dark:bg-white/5 rounded-lg overflow-hidden border border-gray-200 dark:border-white/10">
+                          <button onClick={() => setTextSize('text-sm')} className={`px-2 py-1.5 hover:bg-white dark:hover:bg-white/10 transition-colors ${textSize === 'text-sm' ? 'text-primary font-bold bg-white dark:bg-white/10' : 'text-gray-500'}`} title="Small Text">A-</button>
+                          <button onClick={() => setTextSize('text-base')} className={`px-2 py-1.5 hover:bg-white dark:hover:bg-white/10 transition-colors ${textSize === 'text-base' ? 'text-primary font-bold bg-white dark:bg-white/10' : 'text-gray-500'}`} title="Medium Text">A</button>
+                          <button onClick={() => setTextSize('text-lg')} className={`px-2 py-1.5 hover:bg-white dark:hover:bg-white/10 transition-colors ${textSize === 'text-lg' ? 'text-primary font-bold bg-white dark:bg-white/10' : 'text-gray-500'}`} title="Large Text">A+</button>
+                       </div>
+
+                       <div className="w-px h-6 bg-gray-200 dark:bg-white/10 mx-1"></div>
+
                        <div className="relative group">
                           <button className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white px-2 py-1 rounded">
                              {selectedVoice} <ChevronDown size={12}/>
@@ -876,31 +1093,62 @@ const Dashboard = ({ user }: any) => {
                              ))}
                           </div>
                        </div>
+                       
                        <Button variant="ghost" className={`!p-2 h-9 flex gap-2 border border-gray-200 dark:border-white/10 ${isPlayingAudio ? 'text-red-500 bg-red-50' : ''}`} onClick={playSummaryAudio} title={t('readSummary')}>
                          {isPlayingAudio ? <StopCircle size={16} /> : <Volume2 size={16} />}
                        </Button>
+                       
                        {audioBlobUrl && (
-                         <a href={audioBlobUrl} download="summary.wav" className="!p-2 flex border border-gray-200 dark:border-white/10 rounded-lg h-9 w-9 items-center justify-center text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10"><Download size={16} /></a>
+                         <a href={audioBlobUrl} download="summary.wav" className="!p-2 flex border border-gray-200 dark:border-white/10 rounded-lg h-9 w-9 items-center justify-center text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10" title="Download Audio"><Download size={16} /></a>
                        )}
-                       <Button variant="ghost" className="!p-2 h-9 w-9 border border-gray-200 dark:border-white/10" onClick={() => navigator.clipboard.writeText(summary.short)}><Share2 size={16} /></Button>
+
+                       <Button variant="ghost" className="!p-2 h-9 w-9 border border-gray-200 dark:border-white/10" onClick={handleDownloadText} title={t('downloadText')}>
+                         <FileDown size={16} />
+                       </Button>
+
+                       <Button variant="ghost" className="!p-2 h-9 w-9 border border-gray-200 dark:border-white/10 relative" onClick={handleCopy} title={t('copy')}>
+                          {copied ? <Check size={16} className="text-green-500"/> : <Copy size={16} />}
+                       </Button>
+
+                       <Button variant="ghost" className="!p-2 h-9 w-9 border border-gray-200 dark:border-white/10" onClick={handleShare} title={t('share')}>
+                         <Share2 size={16} />
+                       </Button>
                     </div>
                   </div>
                   
                   <div className="p-6 overflow-y-auto custom-scrollbar flex-grow relative text-gray-800 dark:text-gray-200">
-                    <h2 className="text-2xl font-bold font-display mb-4">{summary.title}</h2>
-                    <div className="prose prose-zinc dark:prose-invert max-w-none">
-                      {activeTab === 'Short' && <p className="text-lg leading-relaxed whitespace-pre-line border-s-4 border-accent ps-4">{summary.short}</p>}
-                      {activeTab === 'Detailed' && <p className="text-base leading-relaxed whitespace-pre-line">{summary.detailed}</p>}
+                    <h2 className="text-2xl font-bold font-display mb-2">{summary.metadata.title}</h2>
+                    
+                    {/* Metadata Bar */}
+                    <div className="flex flex-wrap gap-4 text-xs text-gray-500 dark:text-gray-400 mb-6 pb-6 border-b border-gray-200 dark:border-white/10">
+                        <span className="flex items-center gap-1"><User size={14} className="text-primary"/> {summary.metadata.channel}</span>
+                        <span className="flex items-center gap-1"><Eye size={14}/> {summary.metadata.views}</span>
+                        <span className="flex items-center gap-1"><Calendar size={14}/> {summary.metadata.publishDate}</span>
+                        <span className="flex items-center gap-1"><Clock size={14}/> {summary.metadata.length}</span>
+                    </div>
+
+                    <div className={`prose prose-zinc dark:prose-invert max-w-none ${textSize}`}>
+                      {activeTab === 'Short' && <p className="leading-relaxed whitespace-pre-line border-s-4 border-accent ps-4">{summary.summary.short}</p>}
+                      {activeTab === 'Detailed' && <p className="leading-relaxed whitespace-pre-line">{summary.summary.detailed}</p>}
+                      {activeTab === 'Analysis' && (
+                         <div className="bg-primary/5 dark:bg-primary/10 p-4 rounded-lg border border-primary/10">
+                            <h3 className="flex items-center gap-2 font-bold text-primary mb-3"><BookOpen size={18}/> {t('analysis')}</h3>
+                            <p className="whitespace-pre-line leading-relaxed">{summary.summary.explanation}</p>
+                         </div>
+                      )}
                       {activeTab === 'Bullets' && (
                         <ul className="space-y-3">
-                            {summary.bullets.map((point, i) => <li key={i} className="flex gap-2 text-sm"><span className="text-accent">•</span> {point}</li>)}
+                            {summary.summary.bullets.map((point, i) => <li key={i} className="flex gap-2"><span className="text-accent">•</span> {point}</li>)}
                         </ul>
                       )}
-                      {activeTab === 'Chapters' && <div className="font-mono text-sm whitespace-pre-wrap bg-gray-50 dark:bg-black/20 p-4 rounded-lg">{summary.chapters}</div>}
+                      {activeTab === 'Chapters' && <div className="font-mono whitespace-pre-wrap bg-gray-50 dark:bg-black/20 p-4 rounded-lg">{summary.summary.chapters}</div>}
                       {activeTab === 'Transcript' && (
                         <div className="space-y-4">
-                            <div className="flex justify-between items-center"><div className="text-xs bg-yellow-100 dark:bg-yellow-500/10 text-yellow-700 dark:text-yellow-500 p-2 rounded">Grounding Verified</div><Button variant="outline" className="!py-1 !text-xs" onClick={() => navigator.clipboard.writeText(summary.transcript)}><Copy size={12}/> {t('copy')}</Button></div>
-                            <div className="font-mono text-xs whitespace-pre-wrap p-4 bg-gray-50 dark:bg-black/20 rounded-lg">{summary.transcript}</div>
+                            <div className="flex justify-between items-center bg-gray-50 dark:bg-black/20 p-2 rounded-lg">
+                              <div className="text-xs flex items-center gap-1 text-green-600 dark:text-green-400"><CheckCircle size={14}/> Auto-generated transcript</div>
+                              <Button variant="outline" className="!py-1 !text-xs !bg-transparent" onClick={handleCopy}>{copied ? <Check size={12}/> : <Copy size={12}/>} {t('copy')}</Button>
+                            </div>
+                            <div className="font-mono whitespace-pre-wrap p-4 bg-gray-50 dark:bg-black/20 rounded-lg max-h-[500px] overflow-y-auto leading-relaxed border border-gray-200 dark:border-white/5">{summary.transcript}</div>
                         </div>
                       )}
                       {sources.length > 0 && (
@@ -915,10 +1163,12 @@ const Dashboard = ({ user }: any) => {
             </div>
           ) : (
             <div className="flex-grow flex items-center justify-center opacity-50">
-               <div className="text-center space-y-4 text-gray-400">
-                  <Youtube size={64} className="mx-auto"/>
-                  <p className="font-mono">{t('waitingVideo')}</p>
-               </div>
+               {!videoId && (
+                 <div className="text-center space-y-4 text-gray-400">
+                    <Youtube size={64} className="mx-auto"/>
+                    <p className="font-mono">{t('waitingVideo')}</p>
+                 </div>
+               )}
             </div>
           )}
         </div>
