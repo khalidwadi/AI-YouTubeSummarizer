@@ -47,7 +47,14 @@ import {
   Languages,
   ArrowRightLeft,
   LayoutDashboard,
-  Home
+  Home,
+  Users,
+  Activity,
+  Trash2,
+  PlusCircle,
+  Database,
+  AlertTriangle,
+  BarChart3
 } from 'lucide-react';
 
 // --- Configuration & Types ---
@@ -105,6 +112,18 @@ const TRANSLATIONS = {
     supportProject: 'Support the Project',
     donatePaypal: 'Donate via PayPal',
     bankTransfer: 'Bank Transfer (Kuwait)',
+    adminDashboard: 'Admin Dashboard',
+    systemOverview: 'System Overview & Management',
+    totalUsers: 'Total Users',
+    totalSummaries: 'Total Summaries',
+    activeSubs: 'Active Subs',
+    apiHealth: 'API Health',
+    recentUsers: 'Recent Users',
+    quickActions: 'Quick Actions',
+    systemLog: 'System Log',
+    createUser: 'Create User',
+    backupData: 'Backup Data',
+    maintenanceMode: 'Maintenance Mode',
   },
   ar: {
     appTitle: 'ملخص يوتيوب',
@@ -151,6 +170,18 @@ const TRANSLATIONS = {
     supportProject: 'دعم المشروع',
     donatePaypal: 'تبرع عبر PayPal',
     bankTransfer: 'تحويل بنكي (الكويت)',
+    adminDashboard: 'لوحة الإدارة',
+    systemOverview: 'نظرة عامة على النظام',
+    totalUsers: 'إجمالي المستخدمين',
+    totalSummaries: 'إجمالي الملخصات',
+    activeSubs: 'اشتراكات نشطة',
+    apiHealth: 'حالة النظام',
+    recentUsers: 'أحدث المستخدمين',
+    quickActions: 'إجراءات سريعة',
+    systemLog: 'سجل النظام',
+    createUser: 'إضافة مستخدم',
+    backupData: 'نسخ احتياطي',
+    maintenanceMode: 'وضع الصيانة',
   }
 };
 
@@ -348,7 +379,7 @@ const Sidebar = ({ currentView, setView, user, setUser }: any) => {
              </Button>
           </div>
         ) : (
-          <Button variant="primary" className="w-full" onClick={() => setUser({ id: '1', email: 'demo@user.com', plan: 'Free', isAdmin: true })}>
+          <Button variant="primary" className="w-full" onClick={() => setUser({ id: '1', email: 'khalidwad46@gmail.com', plan: 'Pro', isAdmin: true })}>
              {t('login')}
           </Button>
         )}
@@ -460,6 +491,148 @@ const TranslatorView = () => {
                 </Button>
              </div>
           </Card>
+       </div>
+    </div>
+  );
+};
+
+const AdminView = ({ user }: { user: UserProfile }) => {
+  const { t } = useAppContext();
+  
+  // Mock Stats
+  const stats = [
+    { label: t('totalUsers'), value: '1,245', icon: Users, color: 'text-blue-500', bg: 'bg-blue-500/10' },
+    { label: t('totalSummaries'), value: '45.2K', icon: FileText, color: 'text-purple-500', bg: 'bg-purple-500/10' },
+    { label: t('activeSubs'), value: '856', icon: CreditCard, color: 'text-green-500', bg: 'bg-green-500/10' },
+    { label: t('apiHealth'), value: '99.9%', icon: Activity, color: 'text-red-500', bg: 'bg-red-500/10' },
+  ];
+
+  // Mock Users
+  const users = [
+    { id: 1, name: 'Ahmed Ali', email: 'ahmed@example.com', plan: 'Pro', status: 'Active', date: '2024-03-15' },
+    { id: 2, name: 'Sarah Smith', email: 'sarah@test.com', plan: 'Free', status: 'Active', date: '2024-03-14' },
+    { id: 3, name: 'John Doe', email: 'john@doe.com', plan: 'Pro', status: 'Pending', date: '2024-03-12' },
+    { id: 4, name: 'Mona Zaki', email: 'mona@zaki.com', plan: 'Free', status: 'Inactive', date: '2024-02-28' },
+  ];
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+       {/* Header & Profile */}
+       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white">{t('adminDashboard')}</h1>
+            <p className="text-gray-500 dark:text-gray-400">{t('systemOverview')}</p>
+          </div>
+          <Card className="!p-3 flex items-center gap-4 bg-white/50 dark:bg-white/5 border border-primary/20">
+             <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-white font-bold text-lg shadow-lg">
+                KW
+             </div>
+             <div>
+                <div className="font-bold text-gray-800 dark:text-white">Khalid Wadi</div>
+                <div className="text-xs text-gray-500 dark:text-gray-400">khalidwad46@gmail.com</div>
+                <div className="text-[10px] uppercase tracking-wider font-bold text-primary mt-1">Super Admin</div>
+             </div>
+          </Card>
+       </div>
+
+       {/* Stats Grid */}
+       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {stats.map((stat, idx) => (
+             <Card key={idx} className="flex items-center gap-4 !p-4">
+                <div className={`p-3 rounded-lg ${stat.bg} ${stat.color}`}>
+                   <stat.icon size={24} />
+                </div>
+                <div>
+                   <div className="text-2xl font-bold font-display text-gray-800 dark:text-white">{stat.value}</div>
+                   <div className="text-xs text-gray-500 dark:text-gray-400">{stat.label}</div>
+                </div>
+             </Card>
+          ))}
+       </div>
+
+       {/* Main Content Area */}
+       <div className="grid lg:grid-cols-3 gap-6">
+          {/* User Table */}
+          <Card className="lg:col-span-2 !p-0 overflow-hidden flex flex-col">
+             <div className="p-4 border-b border-gray-200 dark:border-white/10 flex justify-between items-center bg-gray-50/50 dark:bg-white/5">
+                <h3 className="font-bold text-gray-800 dark:text-white flex items-center gap-2">
+                   <Users size={18} className="text-primary"/> {t('recentUsers')}
+                </h3>
+                <Button variant="ghost" className="!py-1 !text-xs">View All</Button>
+             </div>
+             <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                   <thead className="bg-gray-100 dark:bg-black/20 text-gray-500 font-medium">
+                      <tr>
+                         <th className="px-4 py-3">User</th>
+                         <th className="px-4 py-3">Plan</th>
+                         <th className="px-4 py-3">Status</th>
+                         <th className="px-4 py-3">Date</th>
+                         <th className="px-4 py-3 text-end">Action</th>
+                      </tr>
+                   </thead>
+                   <tbody className="divide-y divide-gray-200 dark:divide-white/5">
+                      {users.map(u => (
+                         <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+                            <td className="px-4 py-3">
+                               <div className="font-medium text-gray-800 dark:text-white">{u.name}</div>
+                               <div className="text-xs text-gray-500">{u.email}</div>
+                            </td>
+                            <td className="px-4 py-3">
+                               <span className={`px-2 py-1 rounded text-xs font-bold ${u.plan === 'Pro' ? 'bg-primary/10 text-primary' : 'bg-gray-100 dark:bg-white/10 text-gray-500'}`}>
+                                  {u.plan}
+                               </span>
+                            </td>
+                            <td className="px-4 py-3">
+                               <span className={`flex items-center gap-1 text-xs ${u.status === 'Active' ? 'text-green-500' : 'text-yellow-500'}`}>
+                                  <div className={`w-1.5 h-1.5 rounded-full ${u.status === 'Active' ? 'bg-green-500' : 'bg-yellow-500'}`}></div>
+                                  {u.status}
+                               </span>
+                            </td>
+                            <td className="px-4 py-3 text-gray-500">{u.date}</td>
+                            <td className="px-4 py-3 text-end">
+                               <button className="text-gray-400 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>
+                            </td>
+                         </tr>
+                      ))}
+                   </tbody>
+                </table>
+             </div>
+          </Card>
+
+          {/* Quick Actions / System Log */}
+          <div className="flex flex-col gap-6">
+             <Card>
+                <h3 className="font-bold text-gray-800 dark:text-white mb-4">{t('quickActions')}</h3>
+                <div className="space-y-2">
+                   <Button variant="outline" className="w-full !justify-start"><PlusCircle size={16} className="mr-2"/> {t('createUser')}</Button>
+                   <Button variant="outline" className="w-full !justify-start"><Database size={16} className="mr-2"/> {t('backupData')}</Button>
+                   <Button variant="outline" className="w-full !justify-start"><AlertTriangle size={16} className="mr-2"/> {t('maintenanceMode')}</Button>
+                </div>
+             </Card>
+
+             <Card className="flex-grow">
+                <h3 className="font-bold text-gray-800 dark:text-white mb-4">{t('systemLog')}</h3>
+                <div className="space-y-4 text-xs font-mono">
+                   <div className="flex gap-2">
+                      <span className="text-green-500">[10:42:01]</span>
+                      <span className="text-gray-600 dark:text-gray-400">System backup completed successfully.</span>
+                   </div>
+                   <div className="flex gap-2">
+                      <span className="text-blue-500">[10:30:15]</span>
+                      <span className="text-gray-600 dark:text-gray-400">New user registration: ahmed@example.com</span>
+                   </div>
+                   <div className="flex gap-2">
+                      <span className="text-yellow-500">[09:15:00]</span>
+                      <span className="text-gray-600 dark:text-gray-400">High API latency detected (1500ms).</span>
+                   </div>
+                   <div className="flex gap-2">
+                      <span className="text-red-500">[04:00:00]</span>
+                      <span className="text-gray-600 dark:text-gray-400">Failed login attempt IP: 192.168.1.1</span>
+                   </div>
+                </div>
+             </Card>
+          </div>
        </div>
     </div>
   );
@@ -988,7 +1161,7 @@ const AppContent = () => {
              <Cpu className="text-primary w-8 h-8" />
              <span className="text-xl font-display font-bold tracking-tight">{t('appTitle')}<span className="text-primary">{t('appTitleSuffix')}</span></span>
           </div>
-          <Button onClick={() => { setUser({ id: '1', email: 'demo@user.com', plan: 'Free', isAdmin: true }); setView('dashboard'); }}>{t('login')}</Button>
+          <Button onClick={() => { setUser({ id: '1', email: 'khalidwad46@gmail.com', plan: 'Pro', isAdmin: true }); setView('dashboard'); }}>{t('login')}</Button>
        </nav>
 
        {/* Hero Section */}
@@ -1013,7 +1186,7 @@ const AppContent = () => {
         </p>
         
         <div className="flex flex-col md:flex-row gap-4 w-full max-w-xl mx-auto mb-12">
-            <Button onClick={() => { setUser({ id: '1', email: 'user@demo.com', plan: 'Free', isAdmin: true }); setView('dashboard'); }} className="!py-4 text-lg w-full">
+            <Button onClick={() => { setUser({ id: '1', email: 'khalidwad46@gmail.com', plan: 'Pro', isAdmin: true }); setView('dashboard'); }} className="!py-4 text-lg w-full">
               {t('extractSummarize')}
             </Button>
         </div>
@@ -1043,19 +1216,13 @@ const AppContent = () => {
        <main className="flex-1 overflow-y-auto relative">
           {view === 'dashboard' && <Dashboard user={user} />}
           {view === 'translator' && <TranslatorView />}
+          {view === 'admin' && <AdminView user={user} />}
           
-          {/* Reuse Subscription/Admin logic from previous prompt, simplified here for space */}
           {view === 'subscription' && (
              <div className="p-12 text-center text-gray-800 dark:text-white">
                 <h1 className="text-4xl font-bold mb-4">{t('upgrade')}</h1>
                 <p>Pro plan features...</p>
                 <Button onClick={() => setView('dashboard')} variant="outline" className="mt-4">Back</Button>
-             </div>
-          )}
-          {view === 'admin' && (
-             <div className="p-12 text-center text-gray-800 dark:text-white">
-                <h1 className="text-4xl font-bold mb-4">{t('admin')}</h1>
-                <p>Admin stats...</p>
              </div>
           )}
        </main>
