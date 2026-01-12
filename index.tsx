@@ -343,20 +343,20 @@ const TRANSLATIONS = {
     videoSummarizerDesc: 'احصل على ملخصات مختصرة ومفصلة مع استخراج البيانات الوصفية.',
     translatorDesc: 'ترجم أي نص بين أكثر من 15 لغة فوراً.',
     ttsDesc: "استمع إلى الملخصات بصوت 'Kore' الطبيعي.",
-    aboutDesc: 'ملخص يوتيوب بالذكاء الاصطناعي هو أداة إنتاجية متقدمة مصممة لتحويل كيفية استهلاك محتوى الفيديو. من خلال الاستفادة من نموذج Gemini 3 Flash من Google، نقوم بمعالجة نصوص الفيديو وإنشاء ملخصات شاملة ونقاط رئيسية وشروحات تعليمية في ثوانٍ.',
-    subscription: 'الاشتراكات',
-    choosePlan: 'اختر خطتك',
-    billingMonthly: 'شهري',
-    billingYearly: 'سنوي',
-    save20: 'وفر 20%',
-    mostPopular: 'الأكثر شيوعاً',
-    planFree: 'مجاني',
-    planPro: 'محترف',
-    freeFeatures: 'استخراج أساسي، 5 ملخصات/يوم، دعم قياسي',
-    proFeatures: 'استخراج غير محدود، تحليل عميق، دعم ذو أولوية، بدون إعلانات، وصول API',
-    currentPlan: 'الخطة الحالية',
-    upgradeToPro: 'رقِ إلى المحترف',
-    startTrial: 'ابدأ تجربة مجانية لمدة 7 أيام',
+    aboutDesc: 'AI YouTube Summarizer is an advanced productivity tool built to transform how you consume video content. By leveraging Google\'s Gemini 3 Flash model, we process video transcripts and generate comprehensive summaries, key points, and educational explanations in seconds.',
+    subscription: 'Subscription',
+    choosePlan: 'Choose Your Plan',
+    billingMonthly: 'Monthly',
+    billingYearly: 'Yearly',
+    save20: 'Save 20%',
+    mostPopular: 'Most Popular',
+    planFree: 'Free',
+    planPro: 'Pro',
+    freeFeatures: 'Basic extraction, 5 summaries/day, Standard support',
+    proFeatures: 'Unlimited extraction, Deep analysis, Priority support, Ad-free, API Access',
+    currentPlan: 'Current Plan',
+    upgradeToPro: 'Upgrade to Pro',
+    startTrial: 'Start 7-Day Free Trial',
     paymentSecure: 'دفع آمن',
     payWithCard: 'بطاقة ائتمان',
     payWithPaypal: 'باي بال',
@@ -1800,8 +1800,13 @@ const AppContent = () => {
       const provider = new GoogleAuthProvider();
       try {
           await signInWithPopup(auth, provider);
-      } catch (error) {
+      } catch (error: any) {
           console.error("Login failed", error);
+          if (error.code === 'auth/unauthorized-domain') {
+              alert(`Configuration Error: This domain (${window.location.hostname}) is not authorized for Firebase Auth.\n\nTo fix:\n1. Go to Firebase Console > Authentication > Settings > Authorized Domains\n2. Add "${window.location.hostname}"\n\nFor now, you can try using the app without logging in (features may be limited).`);
+          } else {
+              alert("Login error: " + error.message);
+          }
       }
   };
 
