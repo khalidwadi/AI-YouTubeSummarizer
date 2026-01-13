@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   User, Crown, Shield, CheckCircle, CreditCard, Lock, Mic, Radio, FileText, 
   Trash2, Loader2, MicOff, History, Key, Layers, Globe, Languages, ArrowRightLeft, Copy,
-  Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles, Flame, PlayCircle, ExternalLink
+  Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles, Flame, PlayCircle, ExternalLink,
+  Download, Share2, Check
 } from 'lucide-react';
 import * as Firestore from "firebase/firestore";
 const { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc, getDoc, increment } = Firestore as any;
@@ -116,6 +117,7 @@ export const RecorderView = ({ user }: { user: UserProfile | null }) => {
     const [isRecording, setIsRecording] = useState(false);
     const [isTranscribing, setIsTranscribing] = useState(false);
     const [records, setRecords] = useState<SoundRecord[]>([]);
+    const [copiedId, setCopiedId] = useState<string | null>(null);
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
 
@@ -177,13 +179,89 @@ export const RecorderView = ({ user }: { user: UserProfile | null }) => {
         } catch (err) { alert("Microphone access required."); }
     };
 
+    const handleCopy = (text: string, id: string) => {
+        navigator.clipboard.writeText(text).then(() => {
+            setCopiedId(id);
+            setTimeout(() => setCopiedId(null), 2000);
+        });
+    };
+
+    const handleDownload = (record: SoundRecord) => {
+        const element = document.createElement("a");
+        const file = new Blob([record.text], {type: 'text/plain'});
+        element.href = URL.createObjectURL(file);
+        element.download = `transcript_${new Date(record.timestamp).toISOString().slice(0,19).replace(/:/g,'-')}.txt`;
+        document.body.appendChild(element);
+        element.click();
+        document.body.removeChild(element);
+    };
+
+    const handleShare = async (record: SoundRecord) => {
+        if (navigator.share) {
+            try {
+                await navigator.share({
+                    text: record.text,
+                });
+            } catch (err) {
+                // Share cancelled or failed
+            }
+        } else {
+             handleCopy(record.text, record.id);
+             alert("Sharing not supported. Text copied to clipboard.");
+        }
+    };
+
     return (
         <div className="p-6 max-w-5xl mx-auto space-y-6">
              <div className="flex items-center gap-3 mb-8"><div className="p-3 bg-red-500/10 rounded-xl text-red-500"><Mic size={32} /></div><div><h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white">{t('recorder')}</h1></div></div>
              <Card className="flex flex-col items-center justify-center py-12 gap-6 bg-gradient-to-br from-gray-50 to-gray-100 dark:from-white/5 dark:to-white/10">
                  {isTranscribing ? <div className="animate-pulse text-primary"><Loader2 size={64} className="animate-spin mb-4"/><p className="text-xl font-bold">{t('transcribing')}</p></div> : <><div className={`w-32 h-32 rounded-full flex items-center justify-center transition-all ${isRecording ? 'bg-red-500 shadow-xl scale-110' : 'bg-gray-200 dark:bg-gray-700'}`}>{isRecording ? <Mic size={48} className="text-white animate-pulse"/> : <MicOff size={48} className="text-gray-400"/>}</div><Button onClick={isRecording ? () => { if (mediaRecorderRef.current) { mediaRecorderRef.current.stop(); setIsRecording(false); } } : startRecording} variant={isRecording ? "accent" : "primary"} className="w-48 !py-3">{isRecording ? t('stopRecording') : t('startRecording')}</Button></>}
              </Card>
-             <div className="grid gap-4"><h2 className="text-xl font-bold flex items-center gap-2"><Radio size={20}/> {t('recent')}</h2>{records.map(record => <Card key={record.id} className="!p-4 flex gap-4"><div className="p-3 bg-primary/10 rounded-lg text-primary h-fit"><FileText size={20} /></div><div className="flex-grow"><div className="text-xs text-gray-400 mb-1">{new Date(record.timestamp).toLocaleString()}</div><p className="text-sm">{record.text}</p></div><button onClick={() => deleteRecord(record.id)} className="text-gray-400 hover:text-red-500"><Trash2 size={16}/></button></Card>)}</div>
+             <div className="grid gap-4">
+                <h2 className="text-xl font-bold flex items-center gap-2"><Radio size={20}/> {t('recent')}</h2>
+                {records.length === 0 && <p className="text-gray-500 italic text-center py-4">{t('noRecords')}</p>}
+                {records.map(record => (
+                    <Card key={record.id} className="!p-4 flex flex-col md:flex-row gap-4 group">
+                        <div className="p-3 bg-primary/10 rounded-lg text-primary h-fit w-fit">
+                            <FileText size={20} />
+                        </div>
+                        <div className="flex-grow">
+                            <div className="text-xs text-gray-400 mb-1">{new Date(record.timestamp).toLocaleString()}</div>
+                            <p className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap">{record.text}</p>
+                        </div>
+                        <div className="flex md:flex-col gap-2 border-t md:border-t-0 md:border-l border-gray-100 dark:border-white/5 pt-3 md:pt-0 md:pl-3 justify-end shrink-0">
+                             <button 
+                                onClick={() => handleCopy(record.text, record.id)} 
+                                className="p-2 text-gray-400 hover:text-primary hover:bg-primary/5 rounded-lg transition-colors relative"
+                                title="Copy Text"
+                             >
+                                {copiedId === record.id ? <Check size={16} className="text-green-500"/> : <Copy size={16}/>}
+                             </button>
+                             <button 
+                                onClick={() => handleDownload(record)} 
+                                className="p-2 text-gray-400 hover:text-primary hover:bg-primary/5 rounded-lg transition-colors"
+                                title="Download Text"
+                             >
+                                <Download size={16}/>
+                             </button>
+                             <button 
+                                onClick={() => handleShare(record)} 
+                                className="p-2 text-gray-400 hover:text-primary hover:bg-primary/5 rounded-lg transition-colors"
+                                title="Share"
+                             >
+                                <Share2 size={16}/>
+                             </button>
+                             <button 
+                                onClick={() => deleteRecord(record.id)} 
+                                className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors"
+                                title="Delete"
+                             >
+                                <Trash2 size={16}/>
+                             </button>
+                        </div>
+                    </Card>
+                ))}
+            </div>
         </div>
     );
 };
