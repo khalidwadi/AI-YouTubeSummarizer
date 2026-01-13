@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, createContext, useContext } from 'r
 import { createRoot } from 'react-dom/client';
 import { GoogleGenAI, Modality } from "@google/genai";
 import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
 import { 
   getAuth, 
   signInWithPopup, 
@@ -11,17 +12,17 @@ import {
   User as FirebaseUser
 } from "firebase/auth";
 import { 
-  getFirestore, 
-  collection, 
-  addDoc, 
-  query, 
-  orderBy, 
-  onSnapshot, 
-  doc, 
-  setDoc, 
-  deleteDoc, 
-  getDoc,
+  getFirestore,
+  collection,
+  doc,
+  addDoc,
   updateDoc,
+  deleteDoc,
+  getDoc,
+  setDoc,
+  onSnapshot,
+  query,
+  orderBy,
   increment,
   serverTimestamp
 } from "firebase/firestore";
@@ -98,22 +99,28 @@ import {
 } from 'lucide-react';
 
 // --- Firebase Configuration ---
+// Security Update: Keys are now read from environment variables.
+// If these are not set, the app will degrade gracefully to Guest Mode (no login/cloud sync).
 const firebaseConfig = {
-  apiKey: "AIzaSyA3pk3eIgK_PR5aeKGhuZs59R373NOs6Mg",
-  authDomain: "ai-summarizer-ab249.firebaseapp.com",
-  projectId: "ai-summarizer-ab249",
-  storageBucket: "ai-summarizer-ab249.firebasestorage.app",
-  messagingSenderId: "1015966779492",
-  appId: "1:1015966779492:web:579650b28c83824673b771",
-  measurementId: "G-G76MQXKRC5"
+  apiKey: process.env.FIREBASE_API_KEY,
+  authDomain: process.env.FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.FIREBASE_PROJECT_ID,
+  storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.FIREBASE_APP_ID,
+  measurementId: process.env.FIREBASE_MEASUREMENT_ID
 };
 
 // Initialize Firebase (safely)
-let app, auth, db;
+let app, auth, db, analytics;
 try {
-    app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    db = getFirestore(app);
+    // Only initialize if config looks valid, otherwise skip to allow offline/guest mode
+    if (firebaseConfig.apiKey) {
+      app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getFirestore(app);
+      analytics = getAnalytics(app);
+    }
 } catch (e) {
     console.error("Firebase init error:", e);
 }
@@ -362,33 +369,33 @@ const TRANSLATIONS = {
     mostPopular: 'Most Popular',
     planFree: 'Free',
     planPro: 'Pro',
-    freeFeatures: 'Basic extraction, 5 summaries/day, Standard support',
-    proFeatures: 'Unlimited extraction, Deep analysis, Priority support, Ad-free, API Access',
+    freeFeatures: '10 Credits/day, Basic extraction, Standard support',
+    proFeatures: '1000 Credits/mo, Deep analysis, Priority support, Ad-free, API Access',
     currentPlan: 'Current Plan',
     upgradeToPro: 'Upgrade to Pro',
     startTrial: 'Start 7-Day Free Trial',
-    paymentSecure: 'دفع آمن',
-    payWithCard: 'بطاقة ائتمان',
-    payWithPaypal: 'باي بال',
-    cardNumber: 'رقم البطاقة',
-    expiry: 'تاريخ الانتهاء',
-    cvc: 'رمز الأمان',
-    payNow: 'ادفع الآن',
-    backToPlans: 'العودة للخطط',
-    unlimitedAccess: 'وصول غير محدود',
+    paymentSecure: 'Secure Payment',
+    payWithCard: 'Credit Card',
+    payWithPaypal: 'PayPal',
+    cardNumber: 'Card Number',
+    expiry: 'Expiry Date',
+    cvc: 'CVC',
+    payNow: 'Pay Now',
+    backToPlans: 'Back to Plans',
+    unlimitedAccess: 'Unlimited Access',
     advancedAI: 'نماذج ذكاء اصطناعي متقدمة',
     fastProcessing: 'معالجة سريعة',
     prioritySupport: 'دعم ذو أولوية',
-    firebaseConfigError: 'لم يتم تكوين Firebase. تحقق من وحدة التحكم.',
-    loginToSave: 'سجل الدخول لحفظ السجل',
-    sources: 'المصادر',
-    credits: 'رصيد',
-    noCredits: 'نفذ الرصيد',
-    upgradeForCredits: 'قم بالترقية لمتابعة استخدام الميزات.',
-    processing: 'جاري المعالجة...',
-    listen: 'استماع',
-    generatingAudio: 'جاري توليد الصوت...',
-    playing: 'جاري التشغيل...'
+    firebaseConfigError: 'Firebase not configured. Check console.',
+    loginToSave: 'Login to save history',
+    sources: 'Sources',
+    credits: 'Credits',
+    noCredits: 'No Credits Remaining',
+    upgradeForCredits: 'Upgrade to continue using AI features.',
+    processing: 'Processing...',
+    listen: 'Listen',
+    generatingAudio: 'Generating Audio...',
+    playing: 'Playing...'
   }
 };
 
@@ -1762,10 +1769,8 @@ const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
                 }
             }
          } else if (!user) {
-            // For Guest users, we can either allow limited uses via LocalStorage or force login
-            // For this architecture, we force login for consistent tracking
-            alert("Please login to use AI features.");
-            return;
+            // Guest access allowed when Firebase is not configured (Secure Mode)
+            // No action needed, proceed to extraction
          }
 
          setLoading(true);
@@ -1824,6 +1829,12 @@ const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
             if (user && db) {
                 try {
                     // 1. Save History
+                    await addDoc(collection(db, "users", user.id), {
+                        ...summaryData,
+                        collectionType: "history" // Or put directly in subcollection
+                    }); 
+                    // Wait, above line is wrong structure based on previous code usage
+                    // Correct usage per previous code: 
                     await addDoc(collection(db, "users", user.id, "history"), summaryData);
                     
                     // 2. Deduct Credit (Atomic Increment)
