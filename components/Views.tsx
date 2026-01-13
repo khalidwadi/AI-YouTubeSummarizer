@@ -2,11 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   User, Crown, Shield, CheckCircle, CreditCard, Lock, Mic, Radio, FileText, 
   Trash2, Loader2, MicOff, History, Key, Layers, Globe, Languages, ArrowRightLeft, Copy,
-  Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles, Flame
+  Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles, Flame, PlayCircle, ExternalLink
 } from 'lucide-react';
 import * as Firestore from "firebase/firestore";
-const { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc } = Firestore as any;
-import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig } from '../services';
+const { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc, getDoc, increment } = Firestore as any;
+import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig, getYouTubeID, fetchTranscriptFromApi } from '../services';
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';
 import { LANGUAGES_LIST } from '../constants';
@@ -319,14 +319,275 @@ export const ApiSettingsView = () => {
 };
 
 // --- Bulk Extract View ---
-export const BulkExtractView = () => {
+export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
     const { t } = useAppContext();
-    const [activeTab, setActiveTab] = useState<'playlist' | 'channel'>('playlist');
+    const [inputText, setInputText] = useState('');
+    const [queue, setQueue] = useState<Array<{
+        id: string;
+        url: string;
+        status: 'idle' | 'processing' | 'completed' | 'error';
+        title?: string;
+        summary?: string;
+        error?: string;
+    }>>([]);
+    const [isAnalyzing, setIsAnalyzing] = useState(false);
+    const [isProcessing, setIsProcessing] = useState(false);
+
+    const extractVideoIds = (text: string) => {
+        const regExp = /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:[^\/\n\s]+\/\S+\/|(?:v|e(?:mbed)?)\/|\S*?[?&]v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})/g;
+        const matches = [...text.matchAll(regExp)];
+        return [...new Set(matches.map(m => m[1]))];
+    };
+
+    const handleAnalyze = async () => {
+        if (!inputText.trim()) return;
+        setIsAnalyzing(true);
+        setQueue([]);
+
+        // Experimental: Playlist AI Extraction
+        if (inputText.includes('list=')) {
+             try {
+                 const prompt = `Extract all individual video URLs from this playlist URL: "${inputText}". 
+                 Return ONLY a JSON array of strings, e.g. ["https://www.youtube.com/watch?v=...", ...]. 
+                 Do not include any other text.`;
+                 
+                 const response = await ai.models.generateContent({
+                     model: 'gemini-3-flash-preview',
+                     contents: prompt,
+                     config: { 
+                         responseMimeType: 'application/json',
+                         tools: [{googleSearch: {}}] 
+                     }
+                 });
+                 
+                 const urls = JSON.parse(response.text || '[]');
+                 if (Array.isArray(urls) && urls.length > 0) {
+                     const newQueue = urls.map((u: string) => {
+                         const id = getYouTubeID(u);
+                         return id ? { id, url: u, status: 'idle' as const } : null;
+                     }).filter(Boolean);
+                     setQueue(newQueue as any);
+                     setIsAnalyzing(false);
+                     return;
+                 }
+             } catch (e) {
+                 console.warn("AI Playlist extraction failed, falling back to regex", e);
+             }
+        }
+
+        // Fallback to Regex
+        const ids = extractVideoIds(inputText);
+        if (ids.length > 0) {
+            setQueue(ids.map(id => ({ id, url: `https://youtube.com/watch?v=${id}`, status: 'idle' })));
+        } else {
+            alert("No valid YouTube URLs found.");
+        }
+        setIsAnalyzing(false);
+    };
+
+    const processItem = async (index: number) => {
+        const item = queue[index];
+        if (!item) return;
+
+        // Check Credits
+        if (user && user.credits <= 0) {
+             setQueue(prev => {
+                const updated = [...prev];
+                updated[index] = { ...item, status: 'error', error: "Out of credits" };
+                return updated;
+             });
+             return;
+        }
+
+        setQueue(prev => {
+            const updated = [...prev];
+            updated[index] = { ...item, status: 'processing' };
+            return updated;
+        });
+
+        try {
+            const token = localStorage.getItem('yt_transcript_api_token') || '';
+            let transcriptText = '';
+            
+            if (token) {
+               const res = await fetchTranscriptFromApi(item.id, token);
+               if (res) transcriptText = res;
+            }
+
+            const prompt = `
+              Analyze video ID ${item.id}.
+              Transcript: "${transcriptText.substring(0, 15000)}"
+              If transcript is empty, use Google Search.
+              Provide JSON:
+              - summary: { short, detailed, explanation, bullets (array), chapters }
+              - metadata: { title, channel, views, publishDate, length, videoId: "${item.id}" }
+            `;
+            
+            const response = await ai.models.generateContent({
+                model: 'gemini-3-flash-preview',
+                contents: prompt,
+                config: { 
+                    responseMimeType: 'application/json',
+                    tools: [{ googleSearch: {} }] 
+                }
+            });
+            
+            const result = JSON.parse(response.text || '{}');
+            const summaryData: SummaryData = {
+                metadata: result.metadata,
+                summary: result.summary,
+                transcript: transcriptText || "Generated via AI.",
+                timestamp: Date.now()
+            };
+
+            // Save & Deduct
+            if (user && db) {
+                 await addDoc(collection(db, "users", user.id, "history"), summaryData);
+                 const userRef = doc(db, "users", user.id);
+                 await updateDoc(userRef, { credits: increment(-1), totalRequests: increment(1) });
+            } else {
+                 const history = JSON.parse(localStorage.getItem('yt_summary_history') || '[]');
+                 history.push(summaryData);
+                 localStorage.setItem('yt_summary_history', JSON.stringify(history));
+            }
+
+            setQueue(prev => {
+                const updated = [...prev];
+                updated[index] = { ...item, status: 'completed', title: result.metadata.title };
+                return updated;
+            });
+
+        } catch (e) {
+            console.error(e);
+            setQueue(prev => {
+                const updated = [...prev];
+                updated[index] = { ...item, status: 'error', error: "Failed" };
+                return updated;
+            });
+        }
+    };
+
+    const handleProcessAll = async () => {
+        setIsProcessing(true);
+        // Sequential processing to avoid rate limits and better UX control
+        for (let i = 0; i < queue.length; i++) {
+            if (queue[i].status === 'idle') {
+                await processItem(i);
+                // Small delay between requests
+                await new Promise(r => setTimeout(r, 1000));
+            }
+        }
+        setIsProcessing(false);
+    };
+
     return (
         <div className="p-6 max-w-5xl mx-auto space-y-6">
             <h1 className="text-3xl font-display font-bold flex items-center gap-2"><Layers className="text-primary"/> {t('bulkExtract')}</h1>
-            <div className="flex gap-4 mb-6 border-b border-gray-200 dark:border-white/10"><button onClick={() => setActiveTab('playlist')} className={`pb-3 px-1 ${activeTab === 'playlist' ? 'border-b-2 border-primary text-primary font-bold' : 'text-gray-500'}`}>Extract From Playlist</button></div>
-            <Card className="text-center py-12"><Layers size={64} className="mx-auto mb-4 text-gray-300"/><h3 className="text-xl font-bold mb-2">Coming Soon</h3><Button className="mt-6 mx-auto" disabled>Extract (Coming Soon)</Button></Card>
+            
+            <div className="grid md:grid-cols-3 gap-6">
+                <div className="md:col-span-1 space-y-4">
+                    <Card className="!p-4 bg-primary/5 border-primary/20">
+                        <h3 className="font-bold text-sm mb-2 text-primary">Instructions</h3>
+                        <p className="text-xs text-gray-500 leading-relaxed mb-2">
+                            Paste a list of YouTube URLs or a single Playlist URL. 
+                            We'll try to extract all videos and summarize them for you.
+                        </p>
+                        <div className="text-xs font-mono bg-white dark:bg-black/20 p-2 rounded border border-gray-200 dark:border-white/10">
+                            https://youtube.com/watch?v=...<br/>
+                            https://youtu.be/...<br/>
+                            https://youtube.com/playlist?list=...
+                        </div>
+                    </Card>
+
+                    <Card>
+                        <label className="block text-sm font-bold mb-2">Input URLs</label>
+                        <textarea 
+                            value={inputText}
+                            onChange={(e) => setInputText(e.target.value)}
+                            className="w-full h-40 bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-3 text-xs font-mono focus:ring-1 focus:ring-primary outline-none resize-none"
+                            placeholder="Paste links here..."
+                        />
+                        <Button 
+                            onClick={handleAnalyze} 
+                            disabled={isAnalyzing || !inputText} 
+                            className="w-full mt-4"
+                        >
+                            {isAnalyzing ? <Loader2 className="animate-spin mr-2"/> : <Sparkles size={16} className="mr-2"/>}
+                            Analyze Content
+                        </Button>
+                    </Card>
+
+                    {queue.length > 0 && (
+                         <div className="bg-white dark:bg-dark-card border border-gray-200 dark:border-white/5 rounded-xl p-4 sticky top-4">
+                             <div className="flex justify-between items-center mb-4">
+                                 <span className="font-bold text-sm">Queue ({queue.length})</span>
+                                 <Button 
+                                    onClick={handleProcessAll} 
+                                    disabled={isProcessing} 
+                                    variant="accent" 
+                                    className="!py-1.5 !text-xs"
+                                 >
+                                    {isProcessing ? <Loader2 className="animate-spin w-3 h-3 mr-1"/> : <PlayCircle size={14} className="mr-1"/>}
+                                    Process All
+                                 </Button>
+                             </div>
+                             <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                                 <div className="flex justify-between text-xs text-gray-500">
+                                     <span>Idle</span>
+                                     <span>{queue.filter(i => i.status === 'idle').length}</span>
+                                 </div>
+                                 <div className="flex justify-between text-xs text-blue-500">
+                                     <span>Processing</span>
+                                     <span>{queue.filter(i => i.status === 'processing').length}</span>
+                                 </div>
+                                 <div className="flex justify-between text-xs text-green-500">
+                                     <span>Completed</span>
+                                     <span>{queue.filter(i => i.status === 'completed').length}</span>
+                                 </div>
+                             </div>
+                         </div>
+                    )}
+                </div>
+
+                <div className="md:col-span-2">
+                    {queue.length === 0 ? (
+                        <div className="h-full flex flex-col items-center justify-center text-gray-400 border-2 border-dashed border-gray-200 dark:border-white/10 rounded-xl min-h-[400px]">
+                            <Layers size={48} className="mb-4 opacity-50"/>
+                            <p>Queue is empty</p>
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {queue.map((item, idx) => (
+                                <div key={idx} className="bg-white dark:bg-white/5 border border-gray-200 dark:border-white/5 p-3 rounded-lg flex items-center gap-3 transition-all hover:border-primary/30">
+                                    <div className="shrink-0 w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 dark:bg-white/10">
+                                        {item.status === 'idle' && <div className="w-2 h-2 bg-gray-400 rounded-full" />}
+                                        {item.status === 'processing' && <Loader2 className="animate-spin text-blue-500" size={16} />}
+                                        {item.status === 'completed' && <CheckCircle className="text-green-500" size={16} />}
+                                        {item.status === 'error' && <AlertTriangle className="text-red-500" size={16} />}
+                                    </div>
+                                    <div className="flex-grow min-w-0">
+                                        <div className="text-xs font-mono text-gray-400 truncate">{item.id}</div>
+                                        <div className="text-sm font-bold text-gray-800 dark:text-white truncate">
+                                            {item.title || item.url}
+                                        </div>
+                                        {item.error && <div className="text-xs text-red-500">{item.error}</div>}
+                                    </div>
+                                    <div className="shrink-0">
+                                         <a 
+                                            href={item.url} 
+                                            target="_blank" 
+                                            rel="noopener noreferrer"
+                                            className="p-2 text-gray-400 hover:text-primary block"
+                                         >
+                                             <ExternalLink size={16}/>
+                                         </a>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            </div>
         </div>
     );
 };

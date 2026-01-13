@@ -182,7 +182,7 @@ const AppContent = () => {
           {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} setView={setView} />}
           {view === 'recorder' && <RecorderView user={user} />}
           {view === 'history' && <HistoryView onLoadSummary={handleLoadSummary} user={user} />}
-          {view === 'bulk' && <BulkExtractView />}
+          {view === 'bulk' && <BulkExtractView user={user} />}
           {view === 'api_settings' && <ApiSettingsView />}
           {view === 'translator' && <TranslatorView />}
           {view === 'admin' && user && <AdminView user={user} />}
