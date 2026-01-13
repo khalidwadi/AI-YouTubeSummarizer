@@ -22,6 +22,7 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
 
   const handleGuestLogin = () => {
       setLoading(true);
+      setError('');
       setTimeout(() => {
           onLocalLogin("guest@example.com", "Guest User");
           setLoading(false);
@@ -37,7 +38,8 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
       if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') msg = 'Invalid email or password.';
       
       if (err.code === 'auth/unauthorized-domain') {
-          msg = "Domain not authorized in Firebase Console. Please add this domain to Authentication > Settings > Authorized Domains.";
+          // Fallback logic handled in caller, but if it reaches here:
+          msg = "Domain not authorized. Please use Guest Mode or update Firebase Console.";
       }
       if (err.code === 'auth/operation-not-allowed') {
           msg = "Email/Password provider is not enabled in Firebase Console.";
@@ -63,6 +65,12 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
       await signInWithPopup(auth, new GoogleAuthProvider());
       setView('dashboard');
     } catch (err: any) {
+      // Auto-fallback for unauthorized domains (common in preview environments)
+      if (err.code === 'auth/unauthorized-domain') {
+          console.warn("Domain not authorized. Falling back to Guest Mode.");
+          handleGuestLogin();
+          return;
+      }
       handleAuthError(err);
     }
   };
