@@ -7,6 +7,7 @@ import {
   GoogleAuthProvider,
   updateProfile,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signOut
 } from "firebase/auth";
 import { auth, storage, ref, uploadBytes, getDownloadURL } from '../services';
@@ -25,8 +26,10 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   
-  // Verification State
+  // Verification & Reset State
   const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
+  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [resetEmailSent, setResetEmailSent] = useState<string | null>(null);
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -94,6 +97,25 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
           const file = e.target.files[0];
           setPhoto(file);
           setPhotoPreview(URL.createObjectURL(file));
+      }
+  };
+
+  const handlePasswordReset = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!email) {
+          setError("Please enter your email address.");
+          return;
+      }
+      setLoading(true);
+      try {
+          await sendPasswordResetEmail(auth, email);
+          setResetEmailSent(email);
+          setIsForgotPassword(false);
+          setError('');
+      } catch (err: any) {
+          handleAuthError(err);
+      } finally {
+          setLoading(false);
       }
   };
 
@@ -165,7 +187,6 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
                 await sendEmailVerification(user);
             } catch (e) {
                 console.error("Failed to send verification email", e);
-                // We proceed anyway to show the screen
             }
 
             // Sign out immediately so they can't access dashboard
@@ -178,9 +199,50 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
       handleAuthError(err);
     } finally {
         // If we didn't switch views or show verification, ensure loading stops on error
-        if (!verificationEmail) setLoading(false);
+        if (!verificationEmail && !resetEmailSent) setLoading(false);
     }
   };
+
+  // --- Password Reset Success Screen ---
+  if (resetEmailSent) {
+      return (
+        <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50 dark:bg-dark transition-colors duration-300">
+            <div className="w-full max-w-md">
+                <Button 
+                    variant="ghost" 
+                    onClick={() => setView('landing')} 
+                    className="mb-8 !p-0 hover:bg-transparent text-gray-500 hover:text-primary"
+                >
+                    <ArrowLeft size={16} /> Back to Home
+                </Button>
+                
+                <Card className="!p-8 shadow-xl border-t-4 border-primary text-center">
+                    <div className="w-20 h-20 bg-blue-100 dark:bg-blue-500/20 rounded-full flex items-center justify-center mx-auto mb-6 text-blue-600 dark:text-blue-400">
+                        <Mail size={40} />
+                    </div>
+                    <h2 className="text-2xl font-display font-bold text-gray-800 dark:text-white mb-4">
+                        Check your inbox
+                    </h2>
+                    <p className="text-gray-600 dark:text-gray-300 mb-8 leading-relaxed">
+                        We have sent you a password change link to <br/>
+                        <span className="font-bold text-primary">{resetEmailSent}</span>.
+                    </p>
+                    <Button 
+                        onClick={() => {
+                            setResetEmailSent(null);
+                            setIsLogin(true);
+                            setError('');
+                            setLoading(false);
+                        }}
+                        className="w-full !py-3"
+                    >
+                        Sign In
+                    </Button>
+                </Card>
+            </div>
+        </div>
+      );
+  }
 
   // --- Verification Screen ---
   if (verificationEmail) {
@@ -219,6 +281,72 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
                     >
                         Back to Login
                     </Button>
+                </Card>
+            </div>
+        </div>
+      );
+  }
+
+  // --- Password Reset Form ---
+  if (isForgotPassword) {
+      return (
+        <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50 dark:bg-dark transition-colors duration-300">
+            <div className="w-full max-w-md">
+                <Button 
+                    variant="ghost" 
+                    onClick={() => setView('landing')} 
+                    className="mb-8 !p-0 hover:bg-transparent text-gray-500 hover:text-primary"
+                >
+                    <ArrowLeft size={16} /> Back to Home
+                </Button>
+
+                <Card className="!p-8 shadow-xl border-t-4 border-primary">
+                    <div className="text-center mb-6">
+                        <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white mb-2">
+                            Reset Password
+                        </h1>
+                        <p className="text-gray-500 text-sm">
+                            Enter your email to receive instructions
+                        </p>
+                    </div>
+
+                    {error && (
+                        <div className="mb-6 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg flex items-start gap-3 text-red-600 dark:text-red-400 text-sm">
+                            <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                            <span>{error}</span>
+                        </div>
+                    )}
+
+                    <form onSubmit={handlePasswordReset} className="space-y-4">
+                        <div className="relative group">
+                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary transition-colors" size={18} />
+                            <input
+                                type="email"
+                                placeholder="Email Address"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 pl-10 pr-4 outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all text-gray-800 dark:text-white placeholder:text-gray-400"
+                            />
+                        </div>
+
+                        <Button 
+                            type="submit" 
+                            className="w-full !py-3 mt-4" 
+                            disabled={loading}
+                        >
+                            {loading ? 'Sending...' : 'Get Reset Link'}
+                        </Button>
+                    </form>
+
+                    <div className="mt-6 text-center">
+                        <Button 
+                            variant="ghost"
+                            onClick={() => { setIsForgotPassword(false); setError(''); }} 
+                            className="text-sm font-medium text-gray-500 hover:text-primary"
+                        >
+                            Back to Sign In
+                        </Button>
+                    </div>
                 </Card>
             </div>
         </div>
@@ -331,6 +459,18 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
                 className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 pl-10 pr-4 outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all text-gray-800 dark:text-white placeholder:text-gray-400"
               />
             </div>
+
+            {isLogin && (
+                <div className="flex justify-end">
+                    <button 
+                        type="button"
+                        onClick={() => { setIsForgotPassword(true); setError(''); }}
+                        className="text-xs text-primary font-medium hover:underline"
+                    >
+                        Forgot password?
+                    </button>
+                </div>
+            )}
 
             {!isLogin && (
                 <div className="relative group">
