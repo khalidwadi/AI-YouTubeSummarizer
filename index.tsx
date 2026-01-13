@@ -68,7 +68,11 @@ const AppContent = () => {
                       }
                   });
                   
-                  if (view === 'auth' || view === 'landing') setView('dashboard');
+                  // Only redirect if verified
+                  if (firebaseUser.emailVerified) {
+                      if (view === 'auth' || view === 'landing') setView('dashboard');
+                  }
+                  
                   return () => unsubUser();
               } else {
                   // Check if we have a local session before clearing

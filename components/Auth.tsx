@@ -279,7 +279,7 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
                         }}
                         className="w-full !py-3"
                     >
-                        Back to Login
+                        Login
                     </Button>
                 </Card>
             </div>
