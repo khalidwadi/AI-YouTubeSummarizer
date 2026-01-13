@@ -47,9 +47,27 @@ const isPlaceholderProject = firebaseConfig.projectId === "ai-youtube-summarizer
 if (!isPlaceholderProject) {
     try {
         app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-        storage = getStorage(app);
+        
+        // Initialize Auth
+        try {
+            auth = getAuth(app);
+        } catch (e) {
+            console.error("Auth initialization failed:", e);
+        }
+
+        // Initialize Firestore
+        try {
+            db = getFirestore(app);
+        } catch (e) {
+            console.error("Firestore initialization failed:", e);
+        }
+
+        // Initialize Storage
+        try {
+            storage = getStorage(app);
+        } catch (e) {
+            console.warn("Storage initialization failed (Service might not be enabled):", e);
+        }
         
         // Safely initialize analytics only if supported
         isSupported().then((supported) => {
@@ -61,7 +79,7 @@ if (!isPlaceholderProject) {
         });
 
     } catch (e) {
-        console.error("Firebase initialization failed:", e);
+        console.error("Firebase App initialization failed:", e);
     }
 } else {
     console.log("Running in Guest Mode: Firebase not configured with valid Project ID.");
