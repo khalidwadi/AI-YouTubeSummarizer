@@ -224,6 +224,41 @@ export const fetchTranscriptFromApi = async (videoId: string, token: string) => 
   }
 };
 
+export const fetchChannelVideos = async (channelId: string) => {
+    // Default key provided in instructions
+    const apiKey = localStorage.getItem('rapid_api_key') || '3d8dfb760dmshf80f1231c107ebap1be408jsn00b588de3cd9'; 
+    
+    try {
+        const response = await fetch('https://youtube138.p.rapidapi.com/channel/videos/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-rapidapi-host': 'youtube138.p.rapidapi.com',
+                'x-rapidapi-key': apiKey
+            },
+            body: JSON.stringify({
+                id: channelId,
+                filter: 'videos_latest',
+                cursor: '',
+                hl: 'en',
+                gl: 'US'
+            })
+        });
+
+        if (!response.ok) {
+             const txt = await response.text();
+             throw new Error(`RapidAPI Error: ${response.status} ${txt}`);
+        }
+        
+        const data = await response.json();
+        // The API returns { contents: [ { video: ... }, ... ] }
+        return data.contents || []; 
+    } catch (e) {
+        console.error("Fetch Channel Videos Error", e);
+        throw e;
+    }
+};
+
 export const handleGeminiError = (error: any): string => {
     console.error("Gemini API Error:", error);
     

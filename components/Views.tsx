@@ -4,11 +4,11 @@ import {
   Trash2, Loader2, MicOff, History, Key, Layers, Globe, Languages, ArrowRightLeft, Copy,
   Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles, Flame, PlayCircle, ExternalLink,
   Download, Share2, Check, X, Calendar, Volume2, StopCircle, Play, RotateCcw, Clock,
-  Search, Edit3, Save, Power, Megaphone, DollarSign, BarChart3
+  Search, Edit3, Save, Power, Megaphone, DollarSign, BarChart3, Tv
 } from 'lucide-react';
 import { Modality } from "@google/genai";
 import { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc, getDoc, increment, setDoc, getDocs, where } from "firebase/firestore";
-import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig, getYouTubeID, fetchTranscriptFromApi, decodeBase64, pcmToAudioBuffer, createWavBlob, handleGeminiError } from '../services';
+import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig, getYouTubeID, fetchTranscriptFromApi, decodeBase64, pcmToAudioBuffer, createWavBlob, handleGeminiError, fetchChannelVideos } from '../services';
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';
 import { LANGUAGES_LIST, VOICE_OPTIONS } from '../constants';
@@ -790,6 +790,7 @@ export const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: Sum
 export const ApiSettingsView = () => {
     const { t } = useAppContext();
     const [token, setToken] = useState('');
+    const [rapidKey, setRapidKey] = useState('');
     
     // Firebase Config State
     const [fbApiKey, setFbApiKey] = useState('');
@@ -803,6 +804,9 @@ export const ApiSettingsView = () => {
         const savedToken = localStorage.getItem('yt_transcript_api_token'); 
         if (savedToken) setToken(savedToken); 
         
+        const savedRapid = localStorage.getItem('rapid_api_key');
+        if (savedRapid) setRapidKey(savedRapid);
+
         const savedFb = localStorage.getItem('custom_firebase_config');
         if (savedFb) {
             const config = JSON.parse(savedFb);
@@ -816,6 +820,7 @@ export const ApiSettingsView = () => {
     }, []);
 
     const handleSaveToken = () => { localStorage.setItem('yt_transcript_api_token', token); alert('YouTube Token Saved!'); };
+    const handleSaveRapidKey = () => { localStorage.setItem('rapid_api_key', rapidKey); alert('RapidAPI Key Saved!'); };
 
     const handleSaveFirebase = () => {
         if (!fbApiKey || !fbProjectId) return alert("API Key and Project ID are required minimums.");
@@ -841,13 +846,24 @@ export const ApiSettingsView = () => {
             <h1 className="text-3xl font-display font-bold flex items-center gap-2"><Key className="text-accent"/> {t('apiSettings')}</h1>
             
             <div className="grid md:grid-cols-2 gap-6">
-                <Card>
+                <Card className="space-y-6">
                     <h3 className="font-bold mb-4 flex items-center gap-2"><Globe size={18} className="text-red-500"/> External API Tokens</h3>
-                    <div className="mb-4">
+                    
+                    <div>
                         <label className="block text-xs font-bold mb-2 uppercase text-gray-500">YouTube Transcript API Token</label>
-                        <input type="password" value={token} onChange={(e) => setToken(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-3 text-sm" placeholder="Enter token..." />
+                        <div className="flex gap-2">
+                             <input type="password" value={token} onChange={(e) => setToken(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-sm" placeholder="Enter token..." />
+                             <Button onClick={handleSaveToken} className="!py-1.5 !text-xs !px-4">Save</Button>
+                        </div>
                     </div>
-                    <Button onClick={handleSaveToken} className="w-full">{t('saveHistory')}</Button>
+                    
+                    <div>
+                        <label className="block text-xs font-bold mb-2 uppercase text-gray-500">RapidAPI Key (Channel Extract)</label>
+                         <div className="flex gap-2">
+                            <input type="password" value={rapidKey} onChange={(e) => setRapidKey(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-sm" placeholder="Enter RapidAPI key..." />
+                            <Button onClick={handleSaveRapidKey} className="!py-1.5 !text-xs !px-4">Save</Button>
+                        </div>
+                    </div>
                 </Card>
 
                 <Card>
@@ -918,7 +934,39 @@ export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
         setIsAnalyzing(true);
         setQueue([]);
 
-        // Experimental: Playlist AI Extraction
+        // 1. RapidAPI Channel Extraction (Regex Check: Starts with UC, length ~24)
+        const channelIdMatch = inputText.trim().match(/^UC[\w-]{21,22}$/);
+        if (channelIdMatch) {
+            try {
+                const videos = await fetchChannelVideos(channelIdMatch[0]);
+                const newQueue = videos.map((v: any) => {
+                    if (v.video) {
+                        return {
+                            id: v.video.videoId,
+                            url: `https://youtube.com/watch?v=${v.video.videoId}`,
+                            title: v.video.title,
+                            status: 'idle' as const
+                        };
+                    }
+                    return null;
+                }).filter(Boolean);
+                
+                if (newQueue.length > 0) {
+                    // @ts-ignore
+                    setQueue(newQueue);
+                    setIsAnalyzing(false);
+                    return;
+                } else {
+                     alert("No videos found for this channel.");
+                }
+            } catch (e) {
+                alert("Failed to fetch channel videos: " + (e as any).message);
+                setIsAnalyzing(false);
+                return;
+            }
+        }
+
+        // 2. Experimental: Playlist AI Extraction
         if (inputText.includes('list=')) {
              try {
                  const prompt = `Extract all individual video URLs from this playlist URL: "${inputText}". 
@@ -949,12 +997,12 @@ export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
              }
         }
 
-        // Fallback to Regex
+        // 3. Fallback to Regex
         const ids = extractVideoIds(inputText);
         if (ids.length > 0) {
             setQueue(ids.map(id => ({ id, url: `https://youtube.com/watch?v=${id}`, status: 'idle' })));
-        } else {
-            alert("No valid YouTube URLs found.");
+        } else if (!channelIdMatch) { // Only alert if we didn't already try channel match
+            alert("No valid YouTube URLs or Channel ID found.");
         }
         setIsAnalyzing(false);
     };
@@ -1066,23 +1114,23 @@ export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
                     <Card className="!p-4 bg-primary/5 border-primary/20">
                         <h3 className="font-bold text-sm mb-2 text-primary">Instructions</h3>
                         <p className="text-xs text-gray-500 leading-relaxed mb-2">
-                            Paste a list of YouTube URLs or a single Playlist URL. 
-                            We'll try to extract all videos and summarize them for you.
+                            Paste a list of YouTube URLs, a Playlist URL, or a <b>Channel ID</b>.
+                            We'll extract videos and summarize them for you.
                         </p>
                         <div className="text-xs font-mono bg-white dark:bg-black/20 p-2 rounded border border-gray-200 dark:border-white/10">
                             https://youtube.com/watch?v=...<br/>
-                            https://youtu.be/...<br/>
+                            UCJ5v_MCY6GNUBTO8-D3XoAg<br/>
                             https://youtube.com/playlist?list=...
                         </div>
                     </Card>
 
                     <Card>
-                        <label className="block text-sm font-bold mb-2">Input URLs</label>
+                        <label className="block text-sm font-bold mb-2">Input</label>
                         <textarea 
                             value={inputText}
                             onChange={(e) => setInputText(e.target.value)}
                             className="w-full h-40 bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-3 text-xs font-mono focus:ring-1 focus:ring-primary outline-none resize-none"
-                            placeholder="Paste links here..."
+                            placeholder="Paste links or Channel ID here..."
                         />
                         <Button 
                             onClick={handleAnalyze} 
