@@ -18,9 +18,8 @@ import {
 } from 'lucide-react';
 import { useAppContext } from '../context';
 import { Button } from './Shared';
-import { auth, signOut } from '../services';
 
-export const Sidebar = ({ currentView, setView, user, setUser, onLogin }: any) => {
+export const Sidebar = ({ currentView, setView, user, setUser, onLogin, onLogout }: any) => {
   const { t, lang, theme, toggleTheme, setLang } = useAppContext();
   
   const menuItems = [
@@ -123,7 +122,7 @@ export const Sidebar = ({ currentView, setView, user, setUser, onLogin }: any) =
                    <Sparkles size={12} className="mx-1"/> {t('upgrade')}
                 </Button>
              )}
-             <Button variant="ghost" className="w-full !py-1 !text-xs !justify-start text-red-500 hover:bg-red-500/10" onClick={() => { if(auth) signOut(auth); setView('landing'); }}>
+             <Button variant="ghost" className="w-full !py-1 !text-xs !justify-start text-red-500 hover:bg-red-500/10" onClick={onLogout}>
                <LogOut size={12} className="mx-1"/> {t('logout')}
              </Button>
           </div>

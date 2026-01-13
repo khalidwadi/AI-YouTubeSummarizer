@@ -30,57 +30,99 @@ const AppContent = () => {
   const { lang, theme, t } = React.useContext(AppContext);
 
   useEffect(() => {
-      if (!auth) return;
-      const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-          if (firebaseUser && db) {
-              const userDocRef = doc(db, "users", firebaseUser.uid);
-              const unsubUser = onSnapshot(userDocRef, async (docSnap) => {
-                  if (docSnap.exists()) {
-                      const userData = docSnap.data();
-                      setUser({
-                          id: firebaseUser.uid,
-                          email: firebaseUser.email || '',
-                          plan: userData.plan || 'Free',
-                          isAdmin: userData.isAdmin || false,
-                          photoURL: firebaseUser.photoURL || undefined,
-                          credits: userData.credits ?? 10,
-                          totalRequests: userData.totalRequests ?? 0
-                      });
-                  } else {
-                      const newUser: UserProfile = {
-                          id: firebaseUser.uid,
-                          email: firebaseUser.email || '',
-                          plan: 'Free',
-                          isAdmin: false,
-                          photoURL: firebaseUser.photoURL || undefined,
-                          credits: 10,
-                          totalRequests: 0
-                      };
-                      await setDoc(userDocRef, {
-                          email: newUser.email,
-                          plan: newUser.plan,
-                          isAdmin: newUser.isAdmin,
-                          credits: newUser.credits,
-                          totalRequests: newUser.totalRequests,
-                          createdAt: serverTimestamp()
-                      });
-                      setUser(newUser);
-                  }
-              });
-              
-              // Only redirect to dashboard if explicitly on auth or landing page
-              if (view === 'auth' || view === 'landing') setView('dashboard');
-              
-              return () => unsubUser();
-          } else {
-              setUser(null);
+      // 1. Try Firebase Auth
+      if (auth && db) {
+          const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+              if (firebaseUser) {
+                  const userDocRef = doc(db, "users", firebaseUser.uid);
+                  const unsubUser = onSnapshot(userDocRef, async (docSnap: any) => {
+                      if (docSnap.exists()) {
+                          const userData = docSnap.data();
+                          setUser({
+                              id: firebaseUser.uid,
+                              email: firebaseUser.email || '',
+                              plan: userData.plan || 'Free',
+                              isAdmin: userData.isAdmin || false,
+                              photoURL: firebaseUser.photoURL || undefined,
+                              credits: userData.credits ?? 10,
+                              totalRequests: userData.totalRequests ?? 0
+                          });
+                      } else {
+                          const newUser: UserProfile = {
+                              id: firebaseUser.uid,
+                              email: firebaseUser.email || '',
+                              plan: 'Free',
+                              isAdmin: false,
+                              photoURL: firebaseUser.photoURL || undefined,
+                              credits: 10,
+                              totalRequests: 0
+                          };
+                          await setDoc(userDocRef, {
+                              email: newUser.email,
+                              plan: newUser.plan,
+                              isAdmin: newUser.isAdmin,
+                              credits: newUser.credits,
+                              totalRequests: newUser.totalRequests,
+                              createdAt: serverTimestamp()
+                          });
+                          setUser(newUser);
+                      }
+                  });
+                  
+                  if (view === 'auth' || view === 'landing') setView('dashboard');
+                  return () => unsubUser();
+              } else {
+                  // Check if we have a local session before clearing
+                  const localUser = localStorage.getItem('local_user_session');
+                  if (!localUser) setUser(null);
+              }
+          });
+          return () => unsubscribe();
+      } else {
+          // 2. Fallback: Local Storage Auth Check (for demo/offline mode)
+          const savedUser = localStorage.getItem('local_user_session');
+          if (savedUser) {
+              try {
+                  const parsedUser = JSON.parse(savedUser);
+                  setUser(parsedUser);
+                  if (view === 'landing' || view === 'auth') setView('dashboard');
+              } catch (e) {
+                  console.error("Failed to parse local user", e);
+                  localStorage.removeItem('local_user_session');
+              }
           }
-      });
-      return () => unsubscribe();
+      }
   }, []);
 
   const handleLogin = () => {
       setView('auth');
+  };
+
+  const handleLogout = () => {
+      if (auth) {
+          auth.signOut();
+      }
+      // Clear local session
+      localStorage.removeItem('local_user_session');
+      setUser(null);
+      setView('landing');
+  };
+
+  const handleLocalLogin = (email: string, name: string) => {
+      // Create a mock user profile for local mode
+      const newUser: UserProfile = {
+          id: 'local-' + Date.now(),
+          email: email,
+          plan: 'Pro', // Default to Pro for local experience
+          isAdmin: false,
+          credits: 100,
+          totalRequests: 0,
+          photoURL: undefined
+      };
+      
+      setUser(newUser);
+      localStorage.setItem('local_user_session', JSON.stringify(newUser));
+      setView('dashboard');
   };
 
   const handleLoadSummary = (data: SummaryData) => {
@@ -90,7 +132,11 @@ const AppContent = () => {
 
   const navigateToDashboardWithUrl = (url: string) => {
       setLandingUrl(url);
-      setView('dashboard');
+      if (user) {
+          setView('dashboard');
+      } else {
+          setView('auth');
+      }
   };
 
   // Inline Landing Page
@@ -127,11 +173,11 @@ const AppContent = () => {
   )};
 
   if (view === 'landing') return <LandingPage />;
-  if (view === 'auth') return <AuthView setView={setView} />;
+  if (view === 'auth') return <AuthView setView={setView} onLocalLogin={handleLocalLogin} />;
 
   return (
     <div className={`flex h-screen bg-white dark:bg-dark transition-colors duration-300 overflow-hidden ${lang === 'ar' ? 'rtl' : 'ltr'}`}>
-       <Sidebar currentView={view} setView={setView} user={user} setUser={setUser} onLogin={handleLogin} />
+       <Sidebar currentView={view} setView={setView} user={user} setUser={setUser} onLogout={handleLogout} />
        <main className="flex-1 overflow-y-auto relative">
           {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} setView={setView} />}
           {view === 'recorder' && <RecorderView user={user} />}

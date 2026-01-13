@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, Lock, User, ArrowRight, AlertCircle, Chrome, ArrowLeft } from 'lucide-react';
+import { Mail, Lock, User, ArrowRight, AlertCircle, Chrome, ArrowLeft, UserCircle } from 'lucide-react';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -11,7 +11,7 @@ import { auth } from '../services';
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';
 
-export const AuthView = ({ setView }: { setView: (v: any) => void }) => {
+export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void, onLocalLogin: (email: string, name: string) => void }) => {
   const { t } = useAppContext();
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
@@ -21,7 +21,16 @@ export const AuthView = ({ setView }: { setView: (v: any) => void }) => {
   const [error, setError] = useState('');
 
   const handleGoogleLogin = async () => {
-    if (!auth) return setError("Authentication service not configured. Please add Firebase API keys.");
+    // If Firebase isn't configured, we simulate a Google login with a default user
+    if (!auth) {
+        setLoading(true);
+        setTimeout(() => {
+            onLocalLogin("user@gmail.com", "Google User");
+            setLoading(false);
+        }, 1000);
+        return;
+    }
+
     setLoading(true);
     setError('');
     try {
@@ -37,13 +46,22 @@ export const AuthView = ({ setView }: { setView: (v: any) => void }) => {
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!auth) return setError("Authentication service not configured. Please add Firebase API keys.");
     if (!email || !password) return setError("Please fill in all fields");
     if (!isLogin && !name) return setError("Please enter your name");
 
     setLoading(true);
     setError('');
 
+    // If Firebase Auth is not available, we use Local Auth fallback
+    if (!auth) {
+        setTimeout(() => {
+            onLocalLogin(email, name || email.split('@')[0]);
+            setLoading(false);
+        }, 800);
+        return;
+    }
+
+    // Normal Firebase Flow
     try {
       if (isLogin) {
         await signInWithEmailAndPassword(auth, email, password);
@@ -53,7 +71,6 @@ export const AuthView = ({ setView }: { setView: (v: any) => void }) => {
             await updateProfile(userCredential.user, { displayName: name });
         }
       }
-      // The onAuthStateChanged listener in index.tsx will handle the redirect and DB creation
       setView('dashboard');
     } catch (err: any) {
       let msg = err.message;
@@ -92,16 +109,6 @@ export const AuthView = ({ setView }: { setView: (v: any) => void }) => {
             <div className="mb-6 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg flex items-start gap-3 text-red-600 dark:text-red-400 text-sm">
               <AlertCircle size={18} className="shrink-0 mt-0.5" />
               <span>{error}</span>
-            </div>
-          )}
-
-          {!auth && (
-             <div className="mb-6 p-4 bg-orange-50 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/20 rounded-lg flex items-start gap-3 text-orange-600 dark:text-orange-400 text-sm">
-              <AlertCircle size={18} className="shrink-0 mt-0.5" />
-              <span>
-                  <strong>Configuration Missing:</strong> Firebase API keys are not set. Auth features will be disabled. 
-                  Use Guest Mode or set keys in <code>services.ts</code>.
-              </span>
             </div>
           )}
 
@@ -144,7 +151,7 @@ export const AuthView = ({ setView }: { setView: (v: any) => void }) => {
             <Button 
                 type="submit" 
                 className="w-full !py-3 mt-2" 
-                disabled={loading || !auth}
+                disabled={loading}
             >
               {loading ? (
                   <span className="flex items-center gap-2">Processing...</span>
@@ -163,7 +170,7 @@ export const AuthView = ({ setView }: { setView: (v: any) => void }) => {
           <button
             type="button"
             onClick={handleGoogleLogin}
-            disabled={loading || !auth}
+            disabled={loading}
             className="w-full bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/10 text-gray-700 dark:text-white font-medium py-3 px-4 rounded-lg transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Chrome size={20} className="text-gray-900 dark:text-white" />
