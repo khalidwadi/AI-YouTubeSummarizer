@@ -37,21 +37,27 @@ const AppContent = () => {
                   const unsubUser = onSnapshot(userDocRef, async (docSnap: any) => {
                       if (docSnap.exists()) {
                           const userData = docSnap.data();
+                          // Hardcoded admin check for specific user
+                          const isHardcodedAdmin = firebaseUser.email === 'khalidwadi46@gmail.com';
+                          
                           setUser({
                               id: firebaseUser.uid,
                               email: firebaseUser.email || '',
                               plan: userData.plan || 'Free',
-                              isAdmin: userData.isAdmin || false,
+                              isAdmin: userData.isAdmin || isHardcodedAdmin,
                               photoURL: firebaseUser.photoURL || undefined,
                               credits: userData.credits ?? 10,
                               totalRequests: userData.totalRequests ?? 0
                           });
                       } else {
+                          // Hardcoded admin check for specific user on creation
+                          const isHardcodedAdmin = firebaseUser.email === 'khalidwadi46@gmail.com';
+                          
                           const newUser: UserProfile = {
                               id: firebaseUser.uid,
                               email: firebaseUser.email || '',
                               plan: 'Free',
-                              isAdmin: false,
+                              isAdmin: isHardcodedAdmin,
                               photoURL: firebaseUser.photoURL || undefined,
                               credits: 10,
                               totalRequests: 0
@@ -117,7 +123,7 @@ const AppContent = () => {
           id: 'local-' + Date.now(),
           email: email,
           plan: 'Pro', // Default to Pro for local experience
-          isAdmin: false,
+          isAdmin: email === 'khalidwadi46@gmail.com', // Admin in local mode too if email matches
           credits: 100,
           totalRequests: 0,
           photoURL: undefined
