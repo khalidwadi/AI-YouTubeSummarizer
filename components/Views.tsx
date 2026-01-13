@@ -6,8 +6,7 @@ import {
   Download, Share2, Check, X, Calendar, Volume2, StopCircle, Play
 } from 'lucide-react';
 import { Modality } from "@google/genai";
-import * as Firestore from "firebase/firestore";
-const { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc, getDoc, increment } = Firestore as any;
+import { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc, getDoc, increment } from "firebase/firestore";
 import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig, getYouTubeID, fetchTranscriptFromApi, decodeBase64, pcmToAudioBuffer, createWavBlob } from '../services';
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';

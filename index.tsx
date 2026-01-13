@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onAuthStateChanged } from "firebase/auth";
-import * as Firestore from "firebase/firestore";
-const { doc, onSnapshot, setDoc, serverTimestamp } = Firestore as any;
+import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 import { Cpu, Sparkles, CheckCircle, User, Shield, Zap, FileText, Download, Globe, FileJson, Mic, Volume2, Languages } from 'lucide-react';
 
 import { auth, db } from './services';

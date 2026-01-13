@@ -11,11 +11,9 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail
 } from "firebase/auth";
-import * as Firestore from "firebase/firestore";
+import { getFirestore } from "firebase/firestore";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { GoogleGenAI } from "@google/genai";
-
-const { getFirestore } = Firestore as any;
 
 // --- Helper for Dynamic Config ---
 const getStoredFirebaseConfig = () => {

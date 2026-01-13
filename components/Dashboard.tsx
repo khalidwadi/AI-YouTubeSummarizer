@@ -4,8 +4,7 @@ import { getYouTubeID, fetchTranscriptFromApi, ai, db } from '../services';
 import { Button, Card, TTSPlayer, VideoPlayerWindow } from './Shared';
 import { useAppContext } from '../context';
 import { SummaryData, ChatMessage } from '../types';
-import * as Firestore from "firebase/firestore";
-const { doc, getDoc, addDoc, collection, updateDoc, increment } = Firestore as any;
+import { doc, getDoc, addDoc, collection, updateDoc, increment } from "firebase/firestore";
 
 export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
     const { t } = useAppContext();
