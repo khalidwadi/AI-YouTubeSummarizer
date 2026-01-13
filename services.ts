@@ -29,16 +29,23 @@ const firebaseConfig = {
 
 let app, auth, db, analytics;
 
-try {
-    // Initialize Firebase with the config (fallback or env vars)
-    app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    db = getFirestore(app);
-    // Analytics might fail if the ID is fake, so we wrap it
-    try { analytics = getAnalytics(app); } catch(e) { console.warn("Analytics failed to init"); }
-    
-} catch (e) {
-    console.error("Firebase initialization failed:", e);
+// Check if we are using the placeholder project ID. 
+// If so, we skip Firebase initialization to avoid console errors (403 Permission Denied) 
+// because the APIs likely aren't enabled for the Gemini API key's project.
+const isPlaceholderProject = firebaseConfig.projectId === "ai-youtube-summarizer";
+
+if (!isPlaceholderProject) {
+    try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        // Analytics often throws in dev/sandbox environments if not fully configured
+        try { analytics = getAnalytics(app); } catch(e) { console.warn("Analytics failed to init", e); }
+    } catch (e) {
+        console.error("Firebase initialization failed:", e);
+    }
+} else {
+    console.log("Running in Guest Mode: Firebase not configured with valid Project ID.");
 }
 
 // Export Auth functions
