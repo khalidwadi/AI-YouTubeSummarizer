@@ -186,6 +186,14 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
               {isLogin ? 'Sign Up' : 'Sign In'}
             </button>
           </div>
+
+          {!auth && (
+             <div className="mt-4 text-center">
+                 <p className="text-[10px] text-gray-400">
+                    Running in Guest Mode. <button onClick={() => setView('api_settings')} className="underline hover:text-primary">Configure Firebase</button>
+                 </p>
+             </div>
+          )}
         </Card>
       </div>
     </div>

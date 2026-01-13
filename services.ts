@@ -14,24 +14,33 @@ import { GoogleGenAI } from "@google/genai";
 
 const { getFirestore } = Firestore as any;
 
+// --- Helper for Dynamic Config ---
+const getStoredFirebaseConfig = () => {
+    try {
+        const stored = localStorage.getItem('custom_firebase_config');
+        return stored ? JSON.parse(stored) : {};
+    } catch (e) {
+        return {};
+    }
+};
+
+const storedConfig = getStoredFirebaseConfig();
+
 // --- Firebase Configuration ---
-// We use the provided key as a fallback for apiKey. 
-// Note: For Auth to fully work, you must replace the "demo-project" placeholders 
-// with your actual Firebase Project ID, Auth Domain, etc. from the Firebase Console.
+// Priority: 1. Local Storage (User Settings) 2. Env Vars 3. Fallback (Demo)
 const firebaseConfig = {
-  apiKey: process.env.FIREBASE_API_KEY || 'AIzaSyABnIX80w5lBxeC04zNuoE0-ehLYGH6-YE',
-  authDomain: process.env.FIREBASE_AUTH_DOMAIN || "ai-youtube-summarizer.firebaseapp.com",
-  projectId: process.env.FIREBASE_PROJECT_ID || "ai-youtube-summarizer",
-  storageBucket: process.env.FIREBASE_STORAGE_BUCKET || "ai-youtube-summarizer.appspot.com",
-  messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || "00000000000",
-  appId: process.env.FIREBASE_APP_ID || "1:00000000000:web:00000000000000"
+  apiKey: storedConfig.apiKey || process.env.FIREBASE_API_KEY || 'AIzaSyABnIX80w5lBxeC04zNuoE0-ehLYGH6-YE',
+  authDomain: storedConfig.authDomain || process.env.FIREBASE_AUTH_DOMAIN || "ai-youtube-summarizer.firebaseapp.com",
+  projectId: storedConfig.projectId || process.env.FIREBASE_PROJECT_ID || "ai-youtube-summarizer",
+  storageBucket: storedConfig.storageBucket || process.env.FIREBASE_STORAGE_BUCKET || "ai-youtube-summarizer.appspot.com",
+  messagingSenderId: storedConfig.messagingSenderId || process.env.FIREBASE_MESSAGING_SENDER_ID || "00000000000",
+  appId: storedConfig.appId || process.env.FIREBASE_APP_ID || "1:00000000000:web:00000000000000"
 };
 
 let app, auth, db, analytics;
 
 // Check if we are using the placeholder project ID. 
-// If so, we skip Firebase initialization to avoid console errors (403 Permission Denied) 
-// because the APIs likely aren't enabled for the Gemini API key's project.
+// If so, we skip Firebase initialization to avoid console errors.
 const isPlaceholderProject = firebaseConfig.projectId === "ai-youtube-summarizer";
 
 if (!isPlaceholderProject) {
@@ -39,7 +48,6 @@ if (!isPlaceholderProject) {
         app = initializeApp(firebaseConfig);
         auth = getAuth(app);
         db = getFirestore(app);
-        // Analytics often throws in dev/sandbox environments if not fully configured
         try { analytics = getAnalytics(app); } catch(e) { console.warn("Analytics failed to init", e); }
     } catch (e) {
         console.error("Firebase initialization failed:", e);
@@ -47,6 +55,17 @@ if (!isPlaceholderProject) {
 } else {
     console.log("Running in Guest Mode: Firebase not configured with valid Project ID.");
 }
+
+// Export a function to update config from UI
+export const saveFirebaseConfig = (config: any) => {
+    localStorage.setItem('custom_firebase_config', JSON.stringify(config));
+    window.location.reload(); // Reload to apply new config
+};
+
+export const resetFirebaseConfig = () => {
+    localStorage.removeItem('custom_firebase_config');
+    window.location.reload();
+};
 
 // Export Auth functions
 export { 
@@ -63,7 +82,6 @@ export {
 };
 
 // --- AI Client ---
-// Use the provided Gemini API Key directly
 const aiApiKey = process.env.API_KEY || 'AIzaSyABnIX80w5lBxeC04zNuoE0-ehLYGH6-YE';
 export const ai = new GoogleGenAI({ apiKey: aiApiKey });
 

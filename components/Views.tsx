@@ -2,11 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   User, Crown, Shield, CheckCircle, CreditCard, Lock, Mic, Radio, FileText, 
   Trash2, Loader2, MicOff, History, Key, Layers, Globe, Languages, ArrowRightLeft, Copy,
-  Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles
+  Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles, Flame
 } from 'lucide-react';
 import * as Firestore from "firebase/firestore";
 const { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc } = Firestore as any;
-import { blobToBase64, db, ai } from '../services';
+import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig } from '../services';
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';
 import { LANGUAGES_LIST } from '../constants';
@@ -216,12 +216,104 @@ export const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: Sum
 export const ApiSettingsView = () => {
     const { t } = useAppContext();
     const [token, setToken] = useState('');
-    useEffect(() => { const saved = localStorage.getItem('yt_transcript_api_token'); if (saved) setToken(saved); }, []);
-    const handleSave = () => { localStorage.setItem('yt_transcript_api_token', token); alert('Token Saved!'); };
+    
+    // Firebase Config State
+    const [fbApiKey, setFbApiKey] = useState('');
+    const [fbAuthDomain, setFbAuthDomain] = useState('');
+    const [fbProjectId, setFbProjectId] = useState('');
+    const [fbStorageBucket, setFbStorageBucket] = useState('');
+    const [fbMessagingSenderId, setFbMessagingSenderId] = useState('');
+    const [fbAppId, setFbAppId] = useState('');
+
+    useEffect(() => { 
+        const savedToken = localStorage.getItem('yt_transcript_api_token'); 
+        if (savedToken) setToken(savedToken); 
+        
+        const savedFb = localStorage.getItem('custom_firebase_config');
+        if (savedFb) {
+            const config = JSON.parse(savedFb);
+            setFbApiKey(config.apiKey || '');
+            setFbAuthDomain(config.authDomain || '');
+            setFbProjectId(config.projectId || '');
+            setFbStorageBucket(config.storageBucket || '');
+            setFbMessagingSenderId(config.messagingSenderId || '');
+            setFbAppId(config.appId || '');
+        }
+    }, []);
+
+    const handleSaveToken = () => { localStorage.setItem('yt_transcript_api_token', token); alert('YouTube Token Saved!'); };
+
+    const handleSaveFirebase = () => {
+        if (!fbApiKey || !fbProjectId) return alert("API Key and Project ID are required minimums.");
+        const config = {
+            apiKey: fbApiKey,
+            authDomain: fbAuthDomain,
+            projectId: fbProjectId,
+            storageBucket: fbStorageBucket,
+            messagingSenderId: fbMessagingSenderId,
+            appId: fbAppId
+        };
+        saveFirebaseConfig(config);
+    };
+
+    const handleResetFirebase = () => {
+        if(confirm("Reset Firebase config to defaults?")) {
+            resetFirebaseConfig();
+        }
+    };
+
     return (
-        <div className="p-6 max-w-3xl mx-auto space-y-6">
+        <div className="p-6 max-w-4xl mx-auto space-y-8">
             <h1 className="text-3xl font-display font-bold flex items-center gap-2"><Key className="text-accent"/> {t('apiSettings')}</h1>
-            <Card><div className="mb-4"><label className="block text-sm font-bold mb-2">YouTube Transcript API Token</label><input type="password" value={token} onChange={(e) => setToken(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-3" /></div><Button onClick={handleSave}>{t('saveHistory')}</Button></Card>
+            
+            <div className="grid md:grid-cols-2 gap-6">
+                <Card>
+                    <h3 className="font-bold mb-4 flex items-center gap-2"><Globe size={18} className="text-red-500"/> External API Tokens</h3>
+                    <div className="mb-4">
+                        <label className="block text-xs font-bold mb-2 uppercase text-gray-500">YouTube Transcript API Token</label>
+                        <input type="password" value={token} onChange={(e) => setToken(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-3 text-sm" placeholder="Enter token..." />
+                    </div>
+                    <Button onClick={handleSaveToken} className="w-full">{t('saveHistory')}</Button>
+                </Card>
+
+                <Card>
+                    <h3 className="font-bold mb-4 flex items-center gap-2"><Flame size={18} className="text-orange-500"/> Firebase Configuration</h3>
+                    <div className="space-y-3 mb-6">
+                        <div>
+                            <label className="block text-[10px] font-bold mb-1 uppercase text-gray-500">API Key</label>
+                            <input type="text" value={fbApiKey} onChange={(e) => setFbApiKey(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-xs" placeholder="AIza..." />
+                        </div>
+                        <div>
+                            <label className="block text-[10px] font-bold mb-1 uppercase text-gray-500">Project ID</label>
+                            <input type="text" value={fbProjectId} onChange={(e) => setFbProjectId(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-xs" placeholder="my-project-id" />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                             <div>
+                                <label className="block text-[10px] font-bold mb-1 uppercase text-gray-500">Auth Domain</label>
+                                <input type="text" value={fbAuthDomain} onChange={(e) => setFbAuthDomain(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-xs" placeholder="project.firebaseapp.com" />
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-bold mb-1 uppercase text-gray-500">Storage Bucket</label>
+                                <input type="text" value={fbStorageBucket} onChange={(e) => setFbStorageBucket(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-xs" placeholder="project.appspot.com" />
+                            </div>
+                        </div>
+                         <div className="grid grid-cols-2 gap-2">
+                             <div>
+                                <label className="block text-[10px] font-bold mb-1 uppercase text-gray-500">Sender ID</label>
+                                <input type="text" value={fbMessagingSenderId} onChange={(e) => setFbMessagingSenderId(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-xs" />
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-bold mb-1 uppercase text-gray-500">App ID</label>
+                                <input type="text" value={fbAppId} onChange={(e) => setFbAppId(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-xs" />
+                            </div>
+                        </div>
+                    </div>
+                    <div className="flex gap-2">
+                        <Button onClick={handleSaveFirebase} className="flex-grow !py-2">Save & Reload</Button>
+                        <Button onClick={handleResetFirebase} variant="outline" className="!py-2 border-red-500/20 text-red-500 hover:bg-red-500/10"><Trash2 size={16}/></Button>
+                    </div>
+                </Card>
+            </div>
         </div>
     );
 };
