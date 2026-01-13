@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Loader2, Sparkles, Globe, MessageSquare, Send, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Loader2, Sparkles, Globe, MessageSquare, Send, AlertTriangle, Info } from 'lucide-react';
 import { getYouTubeID, fetchTranscriptFromApi, ai, db, handleGeminiError } from '../services';
 import { Button, Card, TTSPlayer, VideoPlayerWindow } from './Shared';
 import { useAppContext } from '../context';
@@ -15,10 +15,29 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
     const [chatInput, setChatInput] = useState('');
     const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
     const [error, setError] = useState<string | null>(null);
+    const [globalBanner, setGlobalBanner] = useState<string | null>(null);
     
+    // Fetch Global Announcement
+    useEffect(() => {
+        if (!db) return;
+        const fetchSettings = async () => {
+             try {
+                 const docRef = doc(db, "settings", "global");
+                 const docSnap = await getDoc(docRef);
+                 if (docSnap.exists() && docSnap.data().banner) {
+                     setGlobalBanner(docSnap.data().banner);
+                 }
+             } catch (e) { console.error(e); }
+        };
+        fetchSettings();
+    }, []);
+
     const handleExtract = async () => {
          const videoId = getYouTubeID(url);
-         if(!videoId) return alert("Invalid URL");
+         if(!videoId) {
+             setError(t('pasteUrl') + " - Invalid URL");
+             return;
+         }
          
          const isLocalUser = user?.id?.startsWith('local-');
 
@@ -38,6 +57,7 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
 
          setLoading(true);
          setError(null);
+         setData(null); // Clear previous data
          
          try {
             const token = localStorage.getItem('yt_transcript_api_token') || '';
@@ -62,16 +82,26 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
               - metadata: { title, channel, views, publishDate, length, videoId: "${videoId}" }
             `;
             
+            // Optimize: Only use Google Search if we don't have a transcript
+            const tools = !transcriptText ? [{ googleSearch: {} }] : [];
+
             const response = await ai.models.generateContent({
                 model: 'gemini-3-flash-preview',
                 contents: prompt,
                 config: { 
                     responseMimeType: 'application/json',
-                    tools: [{ googleSearch: {} }] 
+                    tools: tools
                 }
             });
             
-            const result = JSON.parse(response.text || '{}');
+            const responseText = response.text;
+            if (!responseText) throw new Error("No response content from AI. It may have been blocked.");
+
+            const result = JSON.parse(responseText);
+            
+            if (!result.metadata || !result.summary) {
+                throw new Error("Incomplete data returned from AI.");
+            }
             
             // Extract grounding metadata if available
             const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
@@ -139,6 +169,13 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
 
     return (
         <div className="p-6 max-w-7xl mx-auto space-y-6">
+            {globalBanner && (
+                <div className="bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 p-4 rounded-lg flex items-start gap-3 text-blue-700 dark:text-blue-300">
+                    <Info className="shrink-0 mt-0.5" size={20} />
+                    <span>{globalBanner}</span>
+                </div>
+            )}
+
             <div className="flex gap-4">
                 <input 
                   value={url} 

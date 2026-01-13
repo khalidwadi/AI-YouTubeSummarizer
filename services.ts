@@ -227,19 +227,35 @@ export const fetchTranscriptFromApi = async (videoId: string, token: string) => 
 export const handleGeminiError = (error: any): string => {
     console.error("Gemini API Error:", error);
     
-    // Check for nested error object from raw API response
-    if (error?.error) {
-        const inner = error.error;
-        if (inner.code === 429 || inner.status === 'RESOURCE_EXHAUSTED' || inner.message?.toLowerCase().includes('quota')) {
-            return "⚠️ API Quota Exceeded. The system is receiving high traffic or the free tier limit is reached. Please try again in a minute.";
-        }
-        return inner.message || "An error occurred with the AI service.";
+    // Check for nested error object (e.g. from GoogleGenAI)
+    const errObj = error?.error || error;
+    
+    // Check for specific error codes/statuses
+    if (errObj?.code === 429 || errObj?.status === 'RESOURCE_EXHAUSTED') {
+        return "⚠️ API Quota Exceeded. You have reached the request limit. Please try again later.";
     }
 
+    // Check message string
     const msg = error?.message || error?.toString() || '';
     
+    // Try to parse stringified JSON in message (common with some fetch wrappers)
+    if (typeof msg === 'string' && msg.includes('{')) {
+        try {
+            const match = msg.match(/\{.*\}/);
+            if (match) {
+                const json = JSON.parse(match[0]);
+                if (json.error?.code === 429 || json.error?.status === 'RESOURCE_EXHAUSTED') {
+                    return "⚠️ API Quota Exceeded. You have reached the request limit. Please try again later.";
+                }
+                if (json.error?.message) {
+                     return `AI Error: ${json.error.message}`;
+                }
+            }
+        } catch (e) { /* ignore */ }
+    }
+
     if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota')) {
-        return "⚠️ API Quota Exceeded. The system is receiving high traffic or the free tier limit is reached. Please try again in a minute.";
+        return "⚠️ API Quota Exceeded. You have reached the request limit. Please try again later.";
     }
     if (msg.includes('503') || msg.includes('overloaded')) {
         return "⚠️ Model Overloaded. The AI service is busy. Please try again.";
@@ -248,5 +264,5 @@ export const handleGeminiError = (error: any): string => {
         return "⚠️ Content blocked by safety filters.";
     }
     
-    return "An error occurred while processing your request. Please try again.";
+    return "An error occurred with the AI service. Please try again.";
 };

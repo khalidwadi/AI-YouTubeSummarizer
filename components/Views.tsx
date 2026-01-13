@@ -3,10 +3,11 @@ import {
   User, Crown, Shield, CheckCircle, CreditCard, Lock, Mic, Radio, FileText, 
   Trash2, Loader2, MicOff, History, Key, Layers, Globe, Languages, ArrowRightLeft, Copy,
   Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles, Flame, PlayCircle, ExternalLink,
-  Download, Share2, Check, X, Calendar, Volume2, StopCircle, Play, RotateCcw, Clock
+  Download, Share2, Check, X, Calendar, Volume2, StopCircle, Play, RotateCcw, Clock,
+  Search, Edit3, Save, Power, Megaphone, DollarSign, BarChart3
 } from 'lucide-react';
 import { Modality } from "@google/genai";
-import { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc, getDoc, increment } from "firebase/firestore";
+import { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc, getDoc, increment, setDoc, getDocs, where } from "firebase/firestore";
 import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig, getYouTubeID, fetchTranscriptFromApi, decodeBase64, pcmToAudioBuffer, createWavBlob, handleGeminiError } from '../services';
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';
@@ -1207,12 +1208,323 @@ export const TranslatorView = () => {
 // --- Admin View ---
 export const AdminView = ({ user }: { user: UserProfile }) => {
   const { t } = useAppContext();
-  const stats = [{ label: t('totalUsers'), value: '1,245', icon: Users, color: 'text-blue-500', bg: 'bg-blue-500/10' }, { label: t('totalSummaries'), value: '45.2K', icon: FileText, color: 'text-purple-500', bg: 'bg-purple-500/10' }];
+  const [activeTab, setActiveTab] = useState<'users' | 'settings'>('users');
+  const [users, setUsers] = useState<any[]>([]);
+  const [stats, setStats] = useState({ totalUsers: 0, totalRequests: 0, proUsers: 0, revenue: 0 });
+  const [searchTerm, setSearchTerm] = useState('');
+  const [editingUser, setEditingUser] = useState<any | null>(null);
+  
+  // Settings State
+  const [globalBanner, setGlobalBanner] = useState('');
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  const isLocalUser = user?.id?.startsWith('local-');
+
+  useEffect(() => {
+     if (!db || isLocalUser) {
+         // Mock Data
+         setUsers([
+             { id: '1', email: 'user@example.com', plan: 'Free', credits: 5, totalRequests: 12, createdAt: Date.now() },
+             { id: '2', email: 'pro@example.com', plan: 'Pro', credits: 500, totalRequests: 150, createdAt: Date.now() }
+         ]);
+         setStats({ totalUsers: 2, totalRequests: 162, proUsers: 1, revenue: 10 });
+         return;
+     }
+
+     // Real Firestore Fetch for Users
+     const fetchUsers = async () => {
+         try {
+             const snapshot = await getDocs(collection(db, "users"));
+             const userList = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+             setUsers(userList);
+             
+             // Calculate Stats
+             const pro = userList.filter((u: any) => u.plan === 'Pro' || u.plan === 'Unlimited').length;
+             const reqs = userList.reduce((acc: number, u: any) => acc + (u.totalRequests || 0), 0);
+             // Simulated Revenue
+             const rev = userList.reduce((acc: number, u: any) => acc + (u.plan === 'Pro' ? 10 : u.plan === 'Unlimited' ? 25 : 0), 0);
+             
+             setStats({
+                 totalUsers: userList.length,
+                 totalRequests: reqs,
+                 proUsers: pro,
+                 revenue: rev
+             });
+         } catch (e) {
+             console.error("Failed to fetch users", e);
+         }
+     };
+
+     // Fetch Settings
+     const fetchSettings = async () => {
+         try {
+             const docSnap = await getDoc(doc(db, "settings", "global"));
+             if (docSnap.exists()) {
+                 const data = docSnap.data();
+                 setGlobalBanner(data.banner || '');
+                 setMaintenanceMode(data.maintenance || false);
+             }
+         } catch (e) {
+             console.error("Failed to fetch settings", e);
+         }
+     };
+
+     fetchUsers();
+     fetchSettings();
+  }, [user]);
+
+  const handleUpdateUser = async () => {
+      if (!editingUser) return;
+      
+      if (db && !isLocalUser) {
+          try {
+              await updateDoc(doc(db, "users", editingUser.id), {
+                  plan: editingUser.plan,
+                  credits: parseInt(editingUser.credits)
+              });
+              
+              // Optimistic update
+              setUsers(prev => prev.map(u => u.id === editingUser.id ? editingUser : u));
+              setEditingUser(null);
+          } catch (e) {
+              alert("Failed to update user");
+          }
+      } else {
+          setUsers(prev => prev.map(u => u.id === editingUser.id ? editingUser : u));
+          setEditingUser(null);
+      }
+  };
+
+  const handleDeleteUser = async (userId: string) => {
+      if (!confirm("Are you sure? This will delete the user's data (credits/history) from Firestore, but not their Auth account.")) return;
+      
+      if (db && !isLocalUser) {
+          try {
+              await deleteDoc(doc(db, "users", userId));
+              setUsers(prev => prev.filter(u => u.id !== userId));
+          } catch (e) {
+              alert("Failed to delete user doc");
+          }
+      } else {
+          setUsers(prev => prev.filter(u => u.id !== userId));
+      }
+  };
+
+  const handleSaveSettings = async () => {
+      setSavingSettings(true);
+      if (db && !isLocalUser) {
+          try {
+              await setDoc(doc(db, "settings", "global"), {
+                  banner: globalBanner,
+                  maintenance: maintenanceMode,
+                  updatedAt: Date.now()
+              });
+              alert("Settings Saved!");
+          } catch (e) {
+              alert("Failed to save settings");
+          }
+      } else {
+          alert("Settings saved (Local Mode)");
+      }
+      setSavingSettings(false);
+  };
+
+  const filteredUsers = users.filter(u => u.email?.toLowerCase().includes(searchTerm.toLowerCase()) || u.id.includes(searchTerm));
+
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
-       <div className="flex flex-col md:flex-row justify-between gap-4"><div><h1 className="text-3xl font-display font-bold">{t('adminDashboard')}</h1></div></div>
-       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">{stats.map((stat, idx) => <Card key={idx} className="flex items-center gap-4 !p-4"><div className={`p-3 rounded-lg ${stat.bg} ${stat.color}`}><stat.icon size={24} /></div><div><div className="text-2xl font-bold font-display">{stat.value}</div><div className="text-xs text-gray-500">{stat.label}</div></div></Card>)}</div>
-       <div className="grid lg:grid-cols-3 gap-6"><Card className="lg:col-span-2 !p-0"><div className="p-4 border-b flex justify-between"><h3 className="font-bold flex items-center gap-2"><Users size={18}/> {t('recentUsers')}</h3></div><div className="p-4">User Table Placeholder</div></Card><div className="flex flex-col gap-6"><Card><h3 className="font-bold mb-4">{t('quickActions')}</h3><Button variant="outline" className="w-full !justify-start mb-2"><PlusCircle size={16} className="mr-2"/> {t('createUser')}</Button><Button variant="outline" className="w-full !justify-start"><Database size={16} className="mr-2"/> {t('backupData')}</Button></Card></div></div>
+       {/* Header */}
+       <div className="flex flex-col md:flex-row justify-between gap-4 mb-6">
+           <div>
+               <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white">{t('adminDashboard')}</h1>
+               <p className="text-gray-500 text-sm">Manage users, monitor system health, and configure global settings.</p>
+           </div>
+           <div className="flex gap-2">
+               <button onClick={() => setActiveTab('users')} className={`px-4 py-2 rounded-lg font-bold transition-all ${activeTab === 'users' ? 'bg-primary text-white' : 'bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400'}`}>User Management</button>
+               <button onClick={() => setActiveTab('settings')} className={`px-4 py-2 rounded-lg font-bold transition-all ${activeTab === 'settings' ? 'bg-primary text-white' : 'bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400'}`}>System Settings</button>
+           </div>
+       </div>
+
+       {/* Stats Overview */}
+       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+           <Card className="!p-4 flex items-center gap-4 bg-blue-500/5 border-blue-500/10">
+               <div className="p-3 rounded-lg bg-blue-500/10 text-blue-600"><Users size={24} /></div>
+               <div><div className="text-2xl font-bold font-display">{stats.totalUsers}</div><div className="text-xs text-gray-500">Total Users</div></div>
+           </Card>
+           <Card className="!p-4 flex items-center gap-4 bg-green-500/5 border-green-500/10">
+               <div className="p-3 rounded-lg bg-green-500/10 text-green-600"><DollarSign size={24} /></div>
+               <div><div className="text-2xl font-bold font-display">${stats.revenue}</div><div className="text-xs text-gray-500">Est. Revenue (Mo)</div></div>
+           </Card>
+           <Card className="!p-4 flex items-center gap-4 bg-purple-500/5 border-purple-500/10">
+               <div className="p-3 rounded-lg bg-purple-500/10 text-purple-600"><Activity size={24} /></div>
+               <div><div className="text-2xl font-bold font-display">{stats.totalRequests}</div><div className="text-xs text-gray-500">Total API Calls</div></div>
+           </Card>
+           <Card className="!p-4 flex items-center gap-4 bg-orange-500/5 border-orange-500/10">
+               <div className="p-3 rounded-lg bg-orange-500/10 text-orange-600"><Crown size={24} /></div>
+               <div><div className="text-2xl font-bold font-display">{stats.proUsers}</div><div className="text-xs text-gray-500">Pro/Unltd Users</div></div>
+           </Card>
+       </div>
+
+       {/* Main Content Area */}
+       {activeTab === 'users' ? (
+           <Card className="overflow-hidden">
+               <div className="flex justify-between items-center mb-6">
+                   <h3 className="font-bold text-lg flex items-center gap-2"><Users size={20}/> User Directory</h3>
+                   <div className="relative">
+                       <input 
+                           value={searchTerm}
+                           onChange={(e) => setSearchTerm(e.target.value)}
+                           placeholder="Search users..."
+                           className="pl-10 pr-4 py-2 bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg text-sm focus:outline-none focus:border-primary w-64"
+                       />
+                       <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"/>
+                   </div>
+               </div>
+               
+               <div className="overflow-x-auto">
+                   <table className="w-full text-sm text-left">
+                       <thead className="bg-gray-50 dark:bg-white/5 text-gray-500 uppercase font-bold text-xs">
+                           <tr>
+                               <th className="px-4 py-3">User</th>
+                               <th className="px-4 py-3">Plan</th>
+                               <th className="px-4 py-3">Credits</th>
+                               <th className="px-4 py-3">Requests</th>
+                               <th className="px-4 py-3 text-right">Actions</th>
+                           </tr>
+                       </thead>
+                       <tbody className="divide-y divide-gray-200 dark:divide-white/5">
+                           {filteredUsers.map(u => (
+                               <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
+                                   <td className="px-4 py-3">
+                                       <div className="font-bold text-gray-800 dark:text-white">{u.email}</div>
+                                       <div className="text-xs text-gray-500 font-mono">{u.id}</div>
+                                   </td>
+                                   <td className="px-4 py-3">
+                                       <span className={`px-2 py-1 rounded-full text-xs font-bold ${
+                                           u.plan === 'Unlimited' ? 'bg-purple-100 text-purple-600' :
+                                           u.plan === 'Pro' ? 'bg-blue-100 text-blue-600' :
+                                           'bg-gray-100 text-gray-600'
+                                       }`}>
+                                           {u.plan}
+                                       </span>
+                                   </td>
+                                   <td className="px-4 py-3 font-mono">{u.credits}</td>
+                                   <td className="px-4 py-3 font-mono">{u.totalRequests}</td>
+                                   <td className="px-4 py-3 text-right">
+                                       <div className="flex justify-end gap-2">
+                                           <button 
+                                               onClick={() => setEditingUser(u)} 
+                                               className="p-1.5 rounded-lg hover:bg-primary/10 text-gray-400 hover:text-primary transition-colors"
+                                               title="Edit User"
+                                           >
+                                               <Edit3 size={16}/>
+                                           </button>
+                                           <button 
+                                               onClick={() => handleDeleteUser(u.id)}
+                                               className="p-1.5 rounded-lg hover:bg-red-500/10 text-gray-400 hover:text-red-500 transition-colors"
+                                               title="Delete User Data"
+                                           >
+                                               <Trash2 size={16}/>
+                                           </button>
+                                       </div>
+                                   </td>
+                               </tr>
+                           ))}
+                           {filteredUsers.length === 0 && (
+                               <tr><td colSpan={5} className="text-center py-8 text-gray-500">No users found.</td></tr>
+                           )}
+                       </tbody>
+                   </table>
+               </div>
+           </Card>
+       ) : (
+           <div className="grid md:grid-cols-2 gap-6">
+               <Card>
+                   <h3 className="font-bold text-lg mb-6 flex items-center gap-2"><Megaphone size={20}/> Global Announcement</h3>
+                   <p className="text-sm text-gray-500 mb-4">Set a banner message that will appear at the top of the user dashboard (e.g., for outages or sales).</p>
+                   <div className="space-y-4">
+                       <textarea 
+                           value={globalBanner}
+                           onChange={(e) => setGlobalBanner(e.target.value)}
+                           className="w-full h-24 bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-3 text-sm focus:outline-none focus:border-primary"
+                           placeholder="Enter announcement text (leave empty to disable)..."
+                       />
+                       <Button onClick={handleSaveSettings} disabled={savingSettings} className="w-full">
+                           {savingSettings ? <Loader2 className="animate-spin"/> : <Save size={18} className="mr-2"/>}
+                           Save Announcement
+                       </Button>
+                   </div>
+               </Card>
+               
+               <Card>
+                   <h3 className="font-bold text-lg mb-6 flex items-center gap-2"><Power size={20}/> System Controls</h3>
+                   <div className="space-y-6">
+                       <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-white/5 rounded-xl border border-gray-200 dark:border-white/5">
+                           <div>
+                               <div className="font-bold text-gray-800 dark:text-white">Maintenance Mode</div>
+                               <div className="text-xs text-gray-500">Disable extraction features for non-admins</div>
+                           </div>
+                           <button 
+                               onClick={() => setMaintenanceMode(!maintenanceMode)}
+                               className={`w-12 h-6 rounded-full transition-colors relative ${maintenanceMode ? 'bg-red-500' : 'bg-gray-300 dark:bg-gray-600'}`}
+                           >
+                               <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${maintenanceMode ? 'left-7' : 'left-1'}`} />
+                           </button>
+                       </div>
+
+                       <div className="p-4 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-700 dark:text-orange-400 text-sm flex gap-3">
+                           <AlertTriangle className="shrink-0" size={20}/>
+                           <p>Changing these settings affects all users immediately. Proceed with caution.</p>
+                       </div>
+
+                       <Button onClick={handleSaveSettings} disabled={savingSettings} variant="outline" className="w-full">
+                           Save System State
+                       </Button>
+                   </div>
+               </Card>
+           </div>
+       )}
+
+       {/* Edit User Modal */}
+       {editingUser && (
+           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+               <Card className="w-full max-w-md relative">
+                   <button onClick={() => setEditingUser(null)} className="absolute top-4 right-4 text-gray-400 hover:text-white"><X size={20}/></button>
+                   <h3 className="font-bold text-xl mb-6">Edit User: {editingUser.email}</h3>
+                   
+                   <div className="space-y-4">
+                       <div>
+                           <label className="block text-sm font-bold mb-1">Plan</label>
+                           <select 
+                               value={editingUser.plan}
+                               onChange={(e) => setEditingUser({...editingUser, plan: e.target.value})}
+                               className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2"
+                           >
+                               <option value="Free">Free</option>
+                               <option value="Pro">Pro</option>
+                               <option value="Unlimited">Unlimited</option>
+                           </select>
+                       </div>
+                       
+                       <div>
+                           <label className="block text-sm font-bold mb-1">Credits</label>
+                           <input 
+                               type="number"
+                               value={editingUser.credits}
+                               onChange={(e) => setEditingUser({...editingUser, credits: e.target.value})}
+                               className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2"
+                           />
+                       </div>
+
+                       <div className="pt-4 flex gap-2">
+                           <Button onClick={handleUpdateUser} className="flex-1">Update User</Button>
+                           <Button onClick={() => setEditingUser(null)} variant="ghost" className="flex-1">Cancel</Button>
+                       </div>
+                   </div>
+               </Card>
+           </div>
+       )}
     </div>
   );
 };
