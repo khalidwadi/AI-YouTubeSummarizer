@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
-import { Cpu, Sparkles, CheckCircle, User, Shield, Zap, FileText, Download, Globe, FileJson, Mic, Volume2, Languages } from 'lucide-react';
+import { Cpu, Sparkles, CheckCircle, User, Shield, Zap, FileText, Download, Globe, FileJson, Mic, Volume2, Languages, Copy } from 'lucide-react';
 
 import { auth, db } from './services';
 import { AppContext } from './context';
@@ -152,6 +152,30 @@ const AppContent = () => {
         const id = getYouTubeID(inputUrl);
         if (id) setPreviewVideoId(id); else setPreviewVideoId(null);
      }, [inputUrl]);
+     
+     const features = [
+        { 
+          icon: Zap, 
+          title: "Fast & Reliable", 
+          desc: "Get accurate transcripts in seconds.",
+          color: "text-amber-500",
+          bg: "bg-amber-500/10"
+        },
+        { 
+          icon: Sparkles, 
+          title: "Summarize with AI", 
+          desc: "Turn long transcripts into summaries.",
+          color: "text-violet-500",
+          bg: "bg-violet-500/10"
+        }, 
+        { 
+          icon: Download, 
+          title: "Easy Copy & Download", 
+          desc: "Quickly copy or download.",
+          color: "text-emerald-500",
+          bg: "bg-emerald-500/10"
+        }
+     ];
 
      return (
     <div className="min-h-screen bg-white dark:bg-dark text-gray-900 dark:text-white flex flex-col transition-colors duration-300">
@@ -170,7 +194,24 @@ const AppContent = () => {
         <div className="flex flex-wrap justify-center gap-8 text-sm text-gray-500 dark:text-gray-400 font-mono mb-16"><div className="flex items-center gap-2"><CheckCircle className="text-green-500" size={16}/> Scamadviser Verified</div><div className="flex items-center gap-2"><User className="text-blue-500" size={16}/> Trusted by 1.7M+ users</div><div className="flex items-center gap-2"><Shield className="text-primary" size={16}/> SSL Encrypted</div></div>
         <div className="w-full max-w-4xl mx-auto mt-16 perspective-1000">{previewVideoId ? <VideoPlayerWindow videoId={previewVideoId} title={t('previewVideo')} /> : <WindowVideoPreview />}</div>
       </div>
-      <div className="py-20 bg-gray-50 dark:bg-white/5"><div className="max-w-7xl mx-auto px-6"><div className="text-center mb-16"><h2 className="text-3xl font-display font-bold mb-4">{t('features')}</h2></div><div className="grid md:grid-cols-3 gap-8">{[{ icon: Zap, title: "Fast & Reliable", desc: "Get accurate transcripts in seconds." }, { icon: FileText, title: "Summarize with AI", desc: "Turn long transcripts into summaries." }, { icon: Download, title: "Easy Copy & Download", desc: "Quickly copy or download." }].map((f, i) => <Card key={i}><div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center text-primary mb-4"><f.icon size={24} /></div><h3 className="text-xl font-bold mb-2">{f.title}</h3><p className="text-gray-500 text-sm leading-relaxed">{f.desc}</p></Card>)}</div></div></div>
+      <div className="py-20 bg-gray-50 dark:bg-white/5">
+          <div className="max-w-7xl mx-auto px-6">
+              <div className="text-center mb-16">
+                  <h2 className="text-3xl font-display font-bold mb-4">{t('features')}</h2>
+              </div>
+              <div className="grid md:grid-cols-3 gap-8">
+                  {features.map((f, i) => (
+                      <Card key={i} className="hover:-translate-y-1 transition-transform duration-300">
+                          <div className={`w-14 h-14 rounded-2xl ${f.bg} flex items-center justify-center ${f.color} mb-6 mx-auto`}>
+                              <f.icon size={28} />
+                          </div>
+                          <h3 className="text-xl font-bold mb-3 text-center">{f.title}</h3>
+                          <p className="text-gray-500 text-sm leading-relaxed text-center">{f.desc}</p>
+                      </Card>
+                  ))}
+              </div>
+          </div>
+      </div>
       <Footer />
     </div>
   )};
