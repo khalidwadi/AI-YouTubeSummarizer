@@ -90,8 +90,14 @@ export const TextToSpeechView = ({ user }: { user: UserProfile | null }) => {
         setAudioBuffer(null);
         setIsPlaying(false);
         if (sourceNodeRef.current) sourceNodeRef.current.stop();
-        // Scroll to top
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        
+        // Fix scrolling: target the main scrollable container
+        const mainContainer = document.querySelector('main');
+        if (mainContainer) {
+            mainContainer.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+             window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
     };
 
     const handleNewProject = () => {
