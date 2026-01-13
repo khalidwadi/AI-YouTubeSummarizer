@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
-import { Cpu, Sparkles, CheckCircle, User, Shield, Zap, FileText, Download, Globe, FileJson, Mic, Volume2, Languages, Copy } from 'lucide-react';
+import { Cpu, Sparkles, CheckCircle, User, Shield, Zap, FileText, Download, Globe, FileJson, Mic, Volume2, Languages, Copy, Layers } from 'lucide-react';
 
 import { auth, db } from './services';
 import { AppContext } from './context';
@@ -174,6 +174,34 @@ const AppContent = () => {
           desc: "Quickly copy or download.",
           color: "text-emerald-500",
           bg: "bg-emerald-500/10"
+        },
+        { 
+          icon: Globe, 
+          title: "Universal Translator", 
+          desc: "Translate content to 15+ languages.",
+          color: "text-blue-500",
+          bg: "bg-blue-500/10"
+        },
+        { 
+          icon: Volume2, 
+          title: "Text to Speech", 
+          desc: "Listen with lifelike AI voices.",
+          color: "text-pink-500",
+          bg: "bg-pink-500/10"
+        },
+        { 
+          icon: Mic, 
+          title: "Voice Recorder", 
+          desc: "Transcribe voice notes instantly.",
+          color: "text-red-500",
+          bg: "bg-red-500/10"
+        },
+        { 
+          icon: Layers, 
+          title: "Bulk Analysis", 
+          desc: "Process playlists & multiple videos.",
+          color: "text-indigo-500",
+          bg: "bg-indigo-500/10"
         }
      ];
 
@@ -199,14 +227,14 @@ const AppContent = () => {
               <div className="text-center mb-16">
                   <h2 className="text-3xl font-display font-bold mb-4">{t('features')}</h2>
               </div>
-              <div className="grid md:grid-cols-3 gap-8">
+              <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
                   {features.map((f, i) => (
-                      <Card key={i} className="hover:-translate-y-1 transition-transform duration-300">
-                          <div className={`w-14 h-14 rounded-2xl ${f.bg} flex items-center justify-center ${f.color} mb-6 mx-auto`}>
+                      <Card key={i} className="hover:-translate-y-1 transition-transform duration-300 flex flex-col items-center text-center">
+                          <div className={`w-14 h-14 rounded-2xl ${f.bg} flex items-center justify-center ${f.color} mb-6`}>
                               <f.icon size={28} />
                           </div>
-                          <h3 className="text-xl font-bold mb-3 text-center">{f.title}</h3>
-                          <p className="text-gray-500 text-sm leading-relaxed text-center">{f.desc}</p>
+                          <h3 className="text-xl font-bold mb-3">{f.title}</h3>
+                          <p className="text-gray-500 text-sm leading-relaxed">{f.desc}</p>
                       </Card>
                   ))}
               </div>
