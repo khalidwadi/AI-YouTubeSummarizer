@@ -226,6 +226,16 @@ export const fetchTranscriptFromApi = async (videoId: string, token: string) => 
 
 export const handleGeminiError = (error: any): string => {
     console.error("Gemini API Error:", error);
+    
+    // Check for nested error object from raw API response
+    if (error?.error) {
+        const inner = error.error;
+        if (inner.code === 429 || inner.status === 'RESOURCE_EXHAUSTED' || inner.message?.toLowerCase().includes('quota')) {
+            return "⚠️ API Quota Exceeded. The system is receiving high traffic or the free tier limit is reached. Please try again in a minute.";
+        }
+        return inner.message || "An error occurred with the AI service.";
+    }
+
     const msg = error?.message || error?.toString() || '';
     
     if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota')) {

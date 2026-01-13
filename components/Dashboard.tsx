@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Loader2, Sparkles, Globe, MessageSquare, Send } from 'lucide-react';
+import { Loader2, Sparkles, Globe, MessageSquare, Send, AlertTriangle } from 'lucide-react';
 import { getYouTubeID, fetchTranscriptFromApi, ai, db, handleGeminiError } from '../services';
 import { Button, Card, TTSPlayer, VideoPlayerWindow } from './Shared';
 import { useAppContext } from '../context';
@@ -14,6 +14,7 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
     const [activeTab, setActiveTab] = useState('short');
     const [chatInput, setChatInput] = useState('');
     const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
+    const [error, setError] = useState<string | null>(null);
     
     const handleExtract = async () => {
          const videoId = getYouTubeID(url);
@@ -36,6 +37,7 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
          }
 
          setLoading(true);
+         setError(null);
          
          try {
             const token = localStorage.getItem('yt_transcript_api_token') || '';
@@ -109,7 +111,7 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
 
          } catch (e) {
              const errorMsg = handleGeminiError(e);
-             alert(errorMsg);
+             setError(errorMsg);
          } finally {
              setLoading(false);
          }
@@ -149,6 +151,13 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
                     {t('extractSummarize')}
                 </Button>
             </div>
+
+            {error && (
+                <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 p-4 rounded-lg flex items-center gap-3 text-red-700 dark:text-red-400">
+                    <AlertTriangle className="shrink-0" size={20} />
+                    <span>{error}</span>
+                </div>
+            )}
 
             {data && (
                 <div className="grid lg:grid-cols-3 gap-6">
