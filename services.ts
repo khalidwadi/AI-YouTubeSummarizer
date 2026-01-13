@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getAnalytics } from "firebase/analytics";
+import { getAnalytics, isSupported } from "firebase/analytics";
 import { 
   getAuth, 
   signInWithPopup, 
@@ -48,7 +48,16 @@ if (!isPlaceholderProject) {
         app = initializeApp(firebaseConfig);
         auth = getAuth(app);
         db = getFirestore(app);
-        try { analytics = getAnalytics(app); } catch(e) { console.warn("Analytics failed to init", e); }
+        
+        // Safely initialize analytics only if supported
+        isSupported().then((supported) => {
+            if (supported) {
+                analytics = getAnalytics(app);
+            }
+        }).catch((e) => {
+             console.warn("Firebase Analytics not supported in this environment:", e.message);
+        });
+
     } catch (e) {
         console.error("Firebase initialization failed:", e);
     }
