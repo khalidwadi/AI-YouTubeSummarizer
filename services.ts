@@ -27,20 +27,20 @@ const getStoredFirebaseConfig = () => {
 const storedConfig = getStoredFirebaseConfig();
 
 // --- Firebase Configuration ---
-// Priority: 1. Local Storage (User Settings) 2. Env Vars 3. Fallback (Demo)
+// Priority: 1. Local Storage (User Settings) 2. Env Vars 3. Hardcoded Defaults (User Provided)
 const firebaseConfig = {
-  apiKey: storedConfig.apiKey || process.env.FIREBASE_API_KEY || 'AIzaSyABnIX80w5lBxeC04zNuoE0-ehLYGH6-YE',
-  authDomain: storedConfig.authDomain || process.env.FIREBASE_AUTH_DOMAIN || "ai-youtube-summarizer.firebaseapp.com",
-  projectId: storedConfig.projectId || process.env.FIREBASE_PROJECT_ID || "ai-youtube-summarizer",
-  storageBucket: storedConfig.storageBucket || process.env.FIREBASE_STORAGE_BUCKET || "ai-youtube-summarizer.appspot.com",
-  messagingSenderId: storedConfig.messagingSenderId || process.env.FIREBASE_MESSAGING_SENDER_ID || "00000000000",
-  appId: storedConfig.appId || process.env.FIREBASE_APP_ID || "1:00000000000:web:00000000000000"
+  apiKey: storedConfig.apiKey || process.env.FIREBASE_API_KEY || 'AIzaSyA3pk3eIgK_PR5aeKGhuZs59R373NOs6Mg',
+  authDomain: storedConfig.authDomain || process.env.FIREBASE_AUTH_DOMAIN || "ai-summarizer-ab249.firebaseapp.com",
+  projectId: storedConfig.projectId || process.env.FIREBASE_PROJECT_ID || "ai-summarizer-ab249",
+  storageBucket: storedConfig.storageBucket || process.env.FIREBASE_STORAGE_BUCKET || "ai-summarizer-ab249.firebasestorage.app",
+  messagingSenderId: storedConfig.messagingSenderId || process.env.FIREBASE_MESSAGING_SENDER_ID || "1015966779492",
+  appId: storedConfig.appId || process.env.FIREBASE_APP_ID || "1:1015966779492:web:579650b28c83824673b771"
 };
 
 let app, auth, db, analytics;
 
-// Check if we are using the placeholder project ID. 
-// If so, we skip Firebase initialization to avoid console errors.
+// Check if we are using a placeholder project ID (which would be invalid). 
+// The provided config 'ai-summarizer-ab249' is valid, so this check passes.
 const isPlaceholderProject = firebaseConfig.projectId === "ai-youtube-summarizer";
 
 if (!isPlaceholderProject) {
@@ -82,7 +82,8 @@ export {
 };
 
 // --- AI Client ---
-const aiApiKey = process.env.API_KEY || 'AIzaSyABnIX80w5lBxeC04zNuoE0-ehLYGH6-YE';
+// Using the provided Gemini API Key
+const aiApiKey = process.env.API_KEY || 'AIzaSyDNM8UMYdwiGtyeTqwb6n8avS_U6QlxQls';
 export const ai = new GoogleGenAI({ apiKey: aiApiKey });
 
 // --- Helpers ---
