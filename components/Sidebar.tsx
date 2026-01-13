@@ -14,7 +14,8 @@ import {
   Sun, 
   Moon, 
   Sparkles, 
-  LogOut 
+  LogOut,
+  Volume2
 } from 'lucide-react';
 import { useAppContext } from '../context';
 import { Button } from './Shared';
@@ -25,6 +26,7 @@ export const Sidebar = ({ currentView, setView, user, setUser, onLogin, onLogout
   const menuItems = [
     { id: 'dashboard', label: t('dashboard'), icon: LayoutDashboard },
     { id: 'recorder', label: t('recorder'), icon: Mic },
+    { id: 'tts', label: t('textToSpeech'), icon: Volume2 },
     { id: 'history', label: t('history'), icon: History },
     { id: 'bulk', label: t('bulkExtract'), icon: Layers },
     { id: 'api_settings', label: t('apiSettings'), icon: Key },

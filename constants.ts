@@ -1,3 +1,4 @@
+
 export const TRANSLATIONS = {
   en: {
     appTitle: 'AI YouTube',
@@ -128,7 +129,15 @@ export const TRANSLATIONS = {
     processing: 'Processing...',
     listen: 'Listen',
     generatingAudio: 'Generating Audio...',
-    playing: 'Playing...'
+    playing: 'Playing...',
+    textToSpeech: 'Text to Speech',
+    ttsTitle: 'AI Text to Speech',
+    selectVoice: 'Select Voice',
+    generateAudio: 'Generate Audio',
+    enterText: 'Enter text to speak...',
+    voice: 'Voice',
+    language: 'Language',
+    autoDetect: 'Auto-Detect (Input Language)'
   },
   ar: {
     appTitle: 'ملخص يوتيوب',
@@ -259,7 +268,15 @@ export const TRANSLATIONS = {
     processing: 'Processing...',
     listen: 'Listen',
     generatingAudio: 'Generating Audio...',
-    playing: 'Playing...'
+    playing: 'Playing...',
+    textToSpeech: 'تحويل النص لكلام',
+    ttsTitle: 'القارئ الذكي (TTS)',
+    selectVoice: 'اختر الصوت',
+    generateAudio: 'توليد الصوت',
+    enterText: 'أدخل النص هنا...',
+    voice: 'الصوت',
+    language: 'اللغة',
+    autoDetect: 'كشف تلقائي (لغة الإدخال)'
   }
 };
 
@@ -267,4 +284,10 @@ export const LANGUAGES_LIST = [
   "Arabic", "English", "Spanish", "French", "German", "Chinese", "Japanese", "Russian", "Hindi", "Portuguese", "Italian", "Turkish", "Korean", "Indonesian", "Urdu", "Persian"
 ];
 
-export const VOICES = ['Kore', 'Puck', 'Fenrir', 'Charon'];
+export const VOICE_OPTIONS = [
+    { id: 'Puck', label: 'Male (Standard)', gender: 'male' },
+    { id: 'Charon', label: 'Male (Deep)', gender: 'male' },
+    { id: 'Kore', label: 'Female (Standard)', gender: 'female' },
+    { id: 'Zephyr', label: 'Female (Soft)', gender: 'female' },
+    { id: 'Fenrir', label: 'Male (Intense)', gender: 'male' }
+];

@@ -3,24 +3,227 @@ import {
   User, Crown, Shield, CheckCircle, CreditCard, Lock, Mic, Radio, FileText, 
   Trash2, Loader2, MicOff, History, Key, Layers, Globe, Languages, ArrowRightLeft, Copy,
   Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles, Flame, PlayCircle, ExternalLink,
-  Download, Share2, Check
+  Download, Share2, Check, X, Calendar, Volume2, StopCircle, Play
 } from 'lucide-react';
+import { Modality } from "@google/genai";
 import * as Firestore from "firebase/firestore";
 const { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc, getDoc, increment } = Firestore as any;
-import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig, getYouTubeID, fetchTranscriptFromApi } from '../services';
+import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig, getYouTubeID, fetchTranscriptFromApi, decodeBase64, pcmToAudioBuffer, createWavBlob } from '../services';
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';
-import { LANGUAGES_LIST } from '../constants';
+import { LANGUAGES_LIST, VOICE_OPTIONS } from '../constants';
 import { SummaryData, SoundRecord, UserProfile } from '../types';
+
+// --- Text To Speech View ---
+export const TextToSpeechView = () => {
+    const { t } = useAppContext();
+    const [text, setText] = useState('');
+    const [selectedLang, setSelectedLang] = useState('Auto-Detect');
+    const [selectedVoice, setSelectedVoice] = useState('Kore');
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [isLoading, setIsLoading] = useState(false);
+    const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
+    const audioContextRef = useRef<AudioContext | null>(null);
+    const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
+
+    // Cleanup audio on unmount
+    useEffect(() => {
+        return () => {
+            if (sourceNodeRef.current) sourceNodeRef.current.stop();
+            if (audioContextRef.current) audioContextRef.current.close();
+        };
+    }, []);
+
+    const handleGenerateAudio = async () => {
+        if (!text.trim()) return;
+        
+        // Reset previous audio
+        if (sourceNodeRef.current) sourceNodeRef.current.stop();
+        setAudioBuffer(null);
+        setIsPlaying(false);
+        setIsLoading(true);
+
+        try {
+            // If specific language is selected (not auto), explicitly prompt for it
+            const prompt = selectedLang === 'Auto-Detect' 
+                ? text 
+                : `Say the following text in ${selectedLang} language: "${text}"`;
+
+            const response = await ai.models.generateContent({
+                model: "gemini-2.5-flash-preview-tts",
+                contents: [{ parts: [{ text: prompt }] }],
+                config: {
+                    responseModalities: [Modality.AUDIO],
+                    speechConfig: {
+                        voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: selectedVoice },
+                        },
+                    },
+                },
+            });
+
+            const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+            if (!base64Audio) throw new Error("No audio data returned");
+
+            if (!audioContextRef.current) {
+                audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
+            }
+            
+            const bytes = decodeBase64(base64Audio);
+            const buffer = pcmToAudioBuffer(bytes, audioContextRef.current);
+            setAudioBuffer(buffer);
+            playBuffer(buffer);
+
+        } catch (e) {
+            console.error("TTS Error", e);
+            alert("Failed to generate speech. Please try again.");
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const playBuffer = (buffer: AudioBuffer) => {
+        if (!audioContextRef.current) return;
+        
+        const source = audioContextRef.current.createBufferSource();
+        source.buffer = buffer;
+        source.connect(audioContextRef.current.destination);
+        source.onended = () => setIsPlaying(false);
+        source.start();
+        sourceNodeRef.current = source;
+        setIsPlaying(true);
+    };
+
+    const stopPlayback = () => {
+        if (sourceNodeRef.current) {
+            sourceNodeRef.current.stop();
+            setIsPlaying(false);
+        }
+    };
+
+    const handleDownload = () => {
+        if (!audioBuffer) return;
+        const float32 = audioBuffer.getChannelData(0);
+        const int16 = new Int16Array(float32.length);
+        for (let i = 0; i < float32.length; i++) {
+            const s = Math.max(-1, Math.min(1, float32[i]));
+            int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+        }
+        
+        const blob = createWavBlob(int16, audioBuffer.sampleRate);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `tts_audio_${Date.now()}.wav`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    return (
+        <div className="p-6 max-w-5xl mx-auto space-y-6">
+            <div className="flex items-center gap-3 mb-8">
+                <div className="p-3 bg-indigo-500/10 rounded-xl text-indigo-500">
+                    <Volume2 size={32} />
+                </div>
+                <div>
+                    <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white">{t('ttsTitle')}</h1>
+                </div>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-6">
+                {/* Controls */}
+                <Card className="md:col-span-1 space-y-6 h-fit">
+                    <div>
+                        <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">{t('language')}</label>
+                        <select 
+                            value={selectedLang} 
+                            onChange={(e) => setSelectedLang(e.target.value)}
+                            className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-3 text-sm focus:outline-none focus:border-primary"
+                        >
+                            <option value="Auto-Detect">{t('autoDetect')}</option>
+                            {LANGUAGES_LIST.map(l => <option key={l} value={l}>{l}</option>)}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">{t('voice')}</label>
+                        <div className="space-y-2">
+                            {VOICE_OPTIONS.map(v => (
+                                <button
+                                    key={v.id}
+                                    onClick={() => setSelectedVoice(v.id)}
+                                    className={`w-full flex items-center justify-between p-3 rounded-lg border transition-all ${selectedVoice === v.id ? 'bg-primary/10 border-primary text-primary' : 'bg-gray-50 dark:bg-white/5 border-transparent hover:bg-gray-100 dark:hover:bg-white/10'}`}
+                                >
+                                    <span className="text-sm font-medium">{v.label}</span>
+                                    {selectedVoice === v.id && <CheckCircle size={16}/>}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <Button onClick={handleGenerateAudio} disabled={isLoading || !text} className="w-full py-3">
+                        {isLoading ? <Loader2 className="animate-spin"/> : <Sparkles size={18} className="mr-2"/>}
+                        {t('generateAudio')}
+                    </Button>
+                </Card>
+
+                {/* Input & Player */}
+                <Card className="md:col-span-2 flex flex-col min-h-[500px]">
+                    <textarea 
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        placeholder={t('enterText')}
+                        className="flex-grow w-full bg-transparent border-none focus:ring-0 resize-none p-2 text-lg outline-none text-gray-800 dark:text-gray-200 placeholder:text-gray-400"
+                    />
+                    
+                    <div className="border-t border-gray-200 dark:border-white/10 pt-4 mt-4 flex items-center justify-between">
+                         <div className="flex items-center gap-4">
+                            <button
+                                onClick={isPlaying ? stopPlayback : () => { if(audioBuffer) playBuffer(audioBuffer); else handleGenerateAudio(); }}
+                                disabled={isLoading || (!audioBuffer && !text)}
+                                className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${isPlaying ? 'bg-red-500 hover:bg-red-600 text-white shadow-lg shadow-red-500/30' : 'bg-primary hover:bg-primary-dark text-white shadow-lg shadow-primary/30 disabled:opacity-50 disabled:shadow-none'}`}
+                            >
+                                {isPlaying ? <StopCircle size={24} fill="currentColor"/> : <Play size={24} fill="currentColor" className="ml-1"/>}
+                            </button>
+                            {audioBuffer && (
+                                <div className="hidden sm:block">
+                                    <div className="text-sm font-bold text-gray-800 dark:text-white">Audio Ready</div>
+                                    <div className="text-xs text-gray-500">{(audioBuffer.duration).toFixed(1)}s • {selectedVoice}</div>
+                                </div>
+                            )}
+                         </div>
+
+                         {audioBuffer && (
+                            <div className="flex gap-2">
+                                <Button variant="ghost" onClick={handleDownload} title="Download WAV">
+                                    <Download size={20}/>
+                                </Button>
+                            </div>
+                         )}
+                    </div>
+                </Card>
+            </div>
+        </div>
+    );
+};
 
 // --- Subscription View ---
 export const SubscriptionView = ({ user, setUser, setView }: any) => {
     const { t } = useAppContext();
     const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+    const [selectedPlan, setSelectedPlan] = useState<any>(null);
+    const [paymentMethod, setPaymentMethod] = useState<'card' | 'paypal'>('card');
     const [processing, setProcessing] = useState(false);
+
+    // Form State
+    const [cardName, setCardName] = useState('');
+    const [cardNumber, setCardNumber] = useState('');
+    const [expiry, setExpiry] = useState('');
+    const [cvc, setCvc] = useState('');
 
     const plans = [
         {
+            id: 'free',
             name: t('planFree'),
             price: 0,
             credits: 10,
@@ -32,6 +235,7 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
             action: () => {}
         },
         {
+            id: 'pro',
             name: t('planPro'),
             price: billingCycle === 'monthly' ? 10 : 100,
             credits: 1000,
@@ -41,9 +245,10 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
             highlight: true,
             icon: Crown,
             buttonText: 'Upgrade to Pro',
-            action: () => handleStripeCheckout('price_pro_id')
+            action: () => initiateCheckout('Pro', 1000)
         },
         {
+            id: 'unlimited',
             name: 'Unlimited',
             price: billingCycle === 'monthly' ? 25 : 250,
             credits: 'Unlimited',
@@ -52,17 +257,28 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
             active: user?.plan === 'Unlimited',
             icon: Shield,
             buttonText: 'Get Unlimited',
-            action: () => handleStripeCheckout('price_unlimited_id')
+            action: () => initiateCheckout('Unlimited', 999999)
         }
     ];
 
-    const handleStripeCheckout = async (priceId: string) => {
+    const initiateCheckout = (planName: string, credits: number | string) => {
         if (!user) return alert("Please login first.");
+        const plan = plans.find(p => p.name === planName);
+        setSelectedPlan({ ...plan, targetCredits: credits, targetName: planName });
+    };
+
+    const handlePayment = async () => {
+        if (paymentMethod === 'card') {
+            if (!cardNumber || !expiry || !cvc || !cardName) return alert("Please fill in all card details.");
+        }
+
         setProcessing(true);
         try {
-            await new Promise(resolve => setTimeout(resolve, 1500));
-            const planName = priceId === 'price_unlimited_id' ? 'Unlimited' : 'Pro';
-            const creditsToAdd = priceId === 'price_unlimited_id' ? 999999 : 1000;
+            // Simulate API call
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            
+            const planName = selectedPlan.targetName;
+            const creditsToAdd = selectedPlan.targetCredits;
             const isLocalUser = user?.id?.startsWith('local-');
 
             if (db && !isLocalUser) {
@@ -71,42 +287,182 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
                    credits: creditsToAdd
                });
                setUser({ ...user, plan: planName, credits: creditsToAdd });
-               alert(`Successfully upgraded to ${planName}!`);
-               setView('dashboard');
             } else {
                 // Local simulation
                setUser({ ...user, plan: planName, credits: creditsToAdd });
-               alert(`Successfully upgraded to ${planName}! (Local Mode)`);
-               setView('dashboard');
             }
+            
+            setSelectedPlan(null);
+            alert(`Success! You are now on the ${planName} plan.`);
+            setView('dashboard');
+
         } catch (error) {
-            console.error("Checkout failed", error);
-            alert("Checkout failed. Please try again.");
+            console.error("Payment failed", error);
+            alert("Payment failed. Please try again.");
         } finally {
             setProcessing(false);
         }
     };
 
     return (
-        <div className="p-6 max-w-6xl mx-auto space-y-8">
+        <div className="p-6 max-w-6xl mx-auto space-y-8 relative">
             <div className="text-center mb-12">
                 <h1 className="text-4xl font-display font-bold text-gray-800 dark:text-white mb-4">{t('choosePlan')}</h1>
-                <p className="text-gray-500 dark:text-gray-400 max-w-lg mx-auto mb-8">Unlock the full power of AI summarization with our Pro plan.</p>
+                <p className="text-gray-500 dark:text-gray-400 max-w-lg mx-auto mb-8">Unlock the full power of AI summarization with our Pro plan. Start with a 7-day free trial.</p>
                 <div className="inline-flex bg-gray-100 dark:bg-white/5 p-1 rounded-xl relative">
                     <button onClick={() => setBillingCycle('monthly')} className={`px-6 py-2 rounded-lg text-sm font-bold transition-all ${billingCycle === 'monthly' ? 'bg-white dark:bg-white/10 text-primary shadow-sm' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}>{t('billingMonthly')}</button>
                     <button onClick={() => setBillingCycle('yearly')} className={`px-6 py-2 rounded-lg text-sm font-bold transition-all ${billingCycle === 'yearly' ? 'bg-white dark:bg-white/10 text-primary shadow-sm' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}>{t('billingYearly')}</button>
+                    {billingCycle === 'yearly' && <div className="absolute -right-20 top-1/2 -translate-y-1/2 bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">{t('save20')}</div>}
                 </div>
             </div>
+
             <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto">
                 {plans.map((plan) => (
-                    <div key={plan.name} className={`relative rounded-2xl p-8 transition-all duration-300 ${plan.highlight ? 'bg-gradient-to-br from-primary/10 to-accent/10 border-2 border-primary shadow-xl scale-105 z-10' : 'bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10'}`}>
+                    <div key={plan.id} className={`relative rounded-2xl p-8 transition-all duration-300 flex flex-col ${plan.highlight ? 'bg-gradient-to-br from-primary/5 to-accent/5 border-2 border-primary shadow-xl scale-105 z-10' : 'bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10'}`}>
                         {plan.highlight && <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-gradient-to-r from-primary to-accent text-white px-4 py-1 rounded-full text-xs font-bold shadow-lg flex items-center gap-1"><Sparkles size={12}/> {t('mostPopular')}</div>}
-                        <h3 className="text-2xl font-bold text-gray-800 dark:text-white mb-2">{plan.name}</h3>
-                        <div className="flex items-baseline gap-1 mb-6"><span className="text-4xl font-bold text-gray-900 dark:text-white">${plan.price}</span><span className="text-gray-500">{plan.period}</span></div>
-                        <Button onClick={plan.action} disabled={plan.active || processing} variant={plan.highlight ? 'primary' : 'outline'} className="w-full py-4 text-lg">{processing && plan.highlight ? <Loader2 className="animate-spin mr-2"/> : null}{plan.active ? 'Active' : plan.buttonText}</Button>
+                        <div className="mb-4">
+                             <div className={`p-3 rounded-xl w-fit mb-4 ${plan.highlight ? 'bg-primary text-white' : 'bg-gray-100 dark:bg-white/10 text-gray-500'}`}>
+                                 <plan.icon size={24} />
+                             </div>
+                            <h3 className="text-2xl font-bold text-gray-800 dark:text-white mb-2">{plan.name}</h3>
+                            <div className="flex items-baseline gap-1"><span className="text-4xl font-bold text-gray-900 dark:text-white">${plan.price}</span><span className="text-gray-500">{plan.period}</span></div>
+                        </div>
+                        
+                        <ul className="space-y-3 mb-8 flex-grow">
+                            {plan.features.map((f, i) => (
+                                <li key={i} className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300">
+                                    <CheckCircle size={16} className={`mt-0.5 shrink-0 ${plan.active ? 'text-green-500' : 'text-primary'}`} />
+                                    {f}
+                                </li>
+                            ))}
+                        </ul>
+
+                        <Button 
+                            onClick={plan.action} 
+                            disabled={plan.active} 
+                            variant={plan.highlight ? 'primary' : 'outline'} 
+                            className="w-full py-3"
+                        >
+                            {plan.active ? 'Current Plan' : plan.buttonText}
+                        </Button>
                     </div>
                 ))}
             </div>
+
+            {/* Checkout Modal */}
+            {selectedPlan && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+                    <Card className="w-full max-w-2xl !p-0 overflow-hidden shadow-2xl relative">
+                        <button 
+                            onClick={() => setSelectedPlan(null)}
+                            className="absolute top-4 right-4 p-2 text-gray-400 hover:text-gray-800 dark:hover:text-white z-10"
+                        >
+                            <X size={20} />
+                        </button>
+
+                        <div className="grid md:grid-cols-2">
+                            {/* Left: Summary */}
+                            <div className="bg-gray-50 dark:bg-white/5 p-8 border-r border-gray-200 dark:border-white/5">
+                                <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
+                                    <Crown className="text-primary"/> Upgrade Summary
+                                </h3>
+                                <div className="space-y-4 mb-8">
+                                    <div className="flex justify-between items-center pb-4 border-b border-gray-200 dark:border-white/10">
+                                        <div>
+                                            <div className="font-bold text-lg">{selectedPlan.name} Plan</div>
+                                            <div className="text-xs text-gray-500">{billingCycle === 'monthly' ? 'Billed Monthly' : 'Billed Yearly'}</div>
+                                        </div>
+                                        <div className="font-bold text-xl">${selectedPlan.price}</div>
+                                    </div>
+                                    <div className="flex justify-between text-sm">
+                                        <span className="text-gray-500">Subtotal</span>
+                                        <span>${selectedPlan.price}</span>
+                                    </div>
+                                    <div className="flex justify-between text-sm">
+                                        <span className="text-gray-500">Tax (0%)</span>
+                                        <span>$0.00</span>
+                                    </div>
+                                    <div className="flex justify-between text-lg font-bold pt-4 border-t border-gray-200 dark:border-white/10">
+                                        <span>Total</span>
+                                        <span>${selectedPlan.price}</span>
+                                    </div>
+                                </div>
+                                <div className="bg-blue-50 dark:bg-blue-500/10 p-4 rounded-lg flex gap-3 text-sm text-blue-700 dark:text-blue-300">
+                                    <Shield size={20} className="shrink-0"/>
+                                    <p>{t('paymentSecure')}</p>
+                                </div>
+                            </div>
+
+                            {/* Right: Payment Form */}
+                            <div className="p-8">
+                                <h3 className="text-xl font-bold mb-6">Payment Method</h3>
+                                
+                                <div className="flex gap-4 mb-6">
+                                    <button 
+                                        onClick={() => setPaymentMethod('card')}
+                                        className={`flex-1 py-2 px-3 rounded-lg border flex items-center justify-center gap-2 text-sm transition-all ${paymentMethod === 'card' ? 'border-primary bg-primary/5 text-primary' : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5'}`}
+                                    >
+                                        <CreditCard size={16}/> Card
+                                    </button>
+                                    <button 
+                                        onClick={() => setPaymentMethod('paypal')}
+                                        className={`flex-1 py-2 px-3 rounded-lg border flex items-center justify-center gap-2 text-sm transition-all ${paymentMethod === 'paypal' ? 'border-blue-500 bg-blue-500/5 text-blue-500' : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5'}`}
+                                    >
+                                        <div className="font-bold italic">PayPal</div>
+                                    </button>
+                                </div>
+
+                                {paymentMethod === 'card' ? (
+                                    <div className="space-y-4 animate-in slide-in-from-right-4 duration-300">
+                                        <div className="space-y-1">
+                                            <label className="text-[10px] uppercase font-bold text-gray-500">Name on Card</label>
+                                            <input value={cardName} onChange={e => setCardName(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2.5 text-sm outline-none focus:border-primary" placeholder="John Doe"/>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <label className="text-[10px] uppercase font-bold text-gray-500">Card Number</label>
+                                            <div className="relative">
+                                                <input value={cardNumber} onChange={e => setCardNumber(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2.5 pl-10 text-sm outline-none focus:border-primary" placeholder="0000 0000 0000 0000"/>
+                                                <CreditCard size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"/>
+                                            </div>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div className="space-y-1">
+                                                <label className="text-[10px] uppercase font-bold text-gray-500">Expiry</label>
+                                                <input value={expiry} onChange={e => setExpiry(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2.5 text-sm outline-none focus:border-primary" placeholder="MM/YY"/>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <label className="text-[10px] uppercase font-bold text-gray-500">CVC</label>
+                                                <div className="relative">
+                                                    <input value={cvc} onChange={e => setCvc(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2.5 text-sm outline-none focus:border-primary" placeholder="123"/>
+                                                    <Lock size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"/>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="h-48 flex flex-col items-center justify-center bg-gray-100 dark:bg-black/20 rounded-xl border border-gray-200 dark:border-white/10 animate-in slide-in-from-right-4 duration-300">
+                                        <p className="text-sm text-gray-500 mb-4 text-center px-4">You will be redirected to PayPal to complete your purchase securely.</p>
+                                        <button className="bg-[#0070BA] text-white px-6 py-2 rounded-full font-bold flex items-center gap-2 hover:bg-[#005ea6] transition-colors">
+                                            <span className="italic font-serif">Pay</span>Pal
+                                        </button>
+                                    </div>
+                                )}
+
+                                <Button 
+                                    onClick={handlePayment} 
+                                    disabled={processing} 
+                                    className="w-full mt-6 py-3"
+                                >
+                                    {processing ? <Loader2 className="animate-spin" /> : `${t('startTrial')} & Pay`}
+                                </Button>
+                                <p className="text-center text-[10px] text-gray-400 mt-3">
+                                    7 days free, then ${selectedPlan.price}/{billingCycle === 'monthly' ? 'mo' : 'yr'}. Cancel anytime.
+                                </p>
+                            </div>
+                        </div>
+                    </Card>
+                </div>
+            )}
         </div>
     );
 };

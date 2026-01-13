@@ -16,7 +16,7 @@ import { Dashboard } from './components/Dashboard';
 import { AuthView } from './components/Auth';
 import { 
   SubscriptionView, RecorderView, HistoryView, ApiSettingsView, 
-  BulkExtractView, TranslatorView, AdminView 
+  BulkExtractView, TranslatorView, TextToSpeechView, AdminView 
 } from './components/Views';
 import { getYouTubeID } from './services';
 
@@ -24,7 +24,7 @@ import { getYouTubeID } from './services';
 
 const AppContent = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [view, setView] = useState<'landing' | 'dashboard' | 'history' | 'translator' | 'admin' | 'subscription' | 'bulk' | 'api_settings' | 'recorder' | 'auth'>('landing');
+  const [view, setView] = useState<'landing' | 'dashboard' | 'history' | 'translator' | 'tts' | 'admin' | 'subscription' | 'bulk' | 'api_settings' | 'recorder' | 'auth'>('landing');
   const [loadedSummary, setLoadedSummary] = useState<SummaryData | null>(null);
   const [landingUrl, setLandingUrl] = useState('');
   const { lang, theme, t } = React.useContext(AppContext);
@@ -181,6 +181,7 @@ const AppContent = () => {
        <main className="flex-1 overflow-y-auto relative">
           {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} setView={setView} />}
           {view === 'recorder' && <RecorderView user={user} />}
+          {view === 'tts' && <TextToSpeechView />}
           {view === 'history' && <HistoryView onLoadSummary={handleLoadSummary} user={user} />}
           {view === 'bulk' && <BulkExtractView user={user} />}
           {view === 'api_settings' && <ApiSettingsView />}
