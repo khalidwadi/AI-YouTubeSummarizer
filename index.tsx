@@ -37,8 +37,8 @@ const AppContent = () => {
                   const unsubUser = onSnapshot(userDocRef, async (docSnap: any) => {
                       if (docSnap.exists()) {
                           const userData = docSnap.data();
-                          // Hardcoded admin check for specific user
-                          const isHardcodedAdmin = firebaseUser.email === 'khalidwadi46@gmail.com';
+                          // Hardcoded admin check for specific user (Case Insensitive)
+                          const isHardcodedAdmin = firebaseUser.email?.toLowerCase() === 'khalidwadi46@gmail.com';
                           
                           setUser({
                               id: firebaseUser.uid,
@@ -51,7 +51,7 @@ const AppContent = () => {
                           });
                       } else {
                           // Hardcoded admin check for specific user on creation
-                          const isHardcodedAdmin = firebaseUser.email === 'khalidwadi46@gmail.com';
+                          const isHardcodedAdmin = firebaseUser.email?.toLowerCase() === 'khalidwadi46@gmail.com';
                           
                           const newUser: UserProfile = {
                               id: firebaseUser.uid,
@@ -123,7 +123,7 @@ const AppContent = () => {
           id: 'local-' + Date.now(),
           email: email,
           plan: 'Pro', // Default to Pro for local experience
-          isAdmin: email === 'khalidwadi46@gmail.com', // Admin in local mode too if email matches
+          isAdmin: email.toLowerCase() === 'khalidwadi46@gmail.com', // Admin in local mode too if email matches
           credits: 100,
           totalRequests: 0,
           photoURL: undefined

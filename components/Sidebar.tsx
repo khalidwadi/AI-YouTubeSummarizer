@@ -15,7 +15,8 @@ import {
   Moon, 
   Sparkles, 
   LogOut,
-  Volume2
+  Volume2,
+  Shield
 } from 'lucide-react';
 import { useAppContext } from '../context';
 import { Button } from './Shared';
@@ -116,7 +117,9 @@ export const Sidebar = ({ currentView, setView, user, setUser, onLogin, onLogout
                )}
                <div className="overflow-hidden">
                  <div className="text-sm font-bold text-gray-800 dark:text-white truncate" title={user.email}>{user.email?.split('@')[0]}</div>
-                 <div className="text-xs text-gray-500 dark:text-gray-400">{user.plan} Plan</div>
+                 <div className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
+                    {user.isAdmin ? <><Shield size={10} className="text-accent"/> <span className="text-accent font-bold">Admin</span></> : `${user.plan} Plan`}
+                 </div>
                </div>
              </div>
              {user.plan === 'Free' && (
