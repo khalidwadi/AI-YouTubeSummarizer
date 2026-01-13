@@ -223,3 +223,20 @@ export const fetchTranscriptFromApi = async (videoId: string, token: string) => 
     return null;
   }
 };
+
+export const handleGeminiError = (error: any): string => {
+    console.error("Gemini API Error:", error);
+    const msg = error?.message || error?.toString() || '';
+    
+    if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota')) {
+        return "⚠️ API Quota Exceeded. The system is receiving high traffic or the free tier limit is reached. Please try again in a minute.";
+    }
+    if (msg.includes('503') || msg.includes('overloaded')) {
+        return "⚠️ Model Overloaded. The AI service is busy. Please try again.";
+    }
+    if (msg.includes('SAFETY')) {
+        return "⚠️ Content blocked by safety filters.";
+    }
+    
+    return "An error occurred while processing your request. Please try again.";
+};

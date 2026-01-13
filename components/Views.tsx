@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { Modality } from "@google/genai";
 import { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc, getDoc, increment } from "firebase/firestore";
-import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig, getYouTubeID, fetchTranscriptFromApi, decodeBase64, pcmToAudioBuffer, createWavBlob } from '../services';
+import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig, getYouTubeID, fetchTranscriptFromApi, decodeBase64, pcmToAudioBuffer, createWavBlob, handleGeminiError } from '../services';
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';
 import { LANGUAGES_LIST, VOICE_OPTIONS } from '../constants';
@@ -151,8 +151,8 @@ export const TextToSpeechView = ({ user }: { user: UserProfile | null }) => {
             addToHistory(text, selectedVoice, selectedLang);
 
         } catch (e) {
-            console.error("TTS Error", e);
-            alert("Failed to generate speech. Please try again.");
+            const msg = handleGeminiError(e);
+            alert(msg);
         } finally {
             setIsLoading(false);
         }
@@ -651,7 +651,12 @@ export const RecorderView = ({ user }: { user: UserProfile | null }) => {
                         contents: { parts: [{ inlineData: { mimeType: 'audio/webm', data: base64Audio } }, { text: "Transcribe this audio exactly." }] }
                     });
                     if (response.text) saveRecord(response.text);
-                } catch (error) { console.error(error); alert("Transcription failed."); } finally { setIsTranscribing(false); stream.getTracks().forEach(t => t.stop()); }
+                } catch (error) { 
+                    const msg = handleGeminiError(error);
+                    alert("Transcription failed: " + msg); 
+                } finally { 
+                    setIsTranscribing(false); stream.getTracks().forEach(t => t.stop()); 
+                }
             };
             mediaRecorderRef.current.start();
             setIsRecording(true);
@@ -1029,10 +1034,10 @@ export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
             });
 
         } catch (e) {
-            console.error(e);
+            const errorMsg = handleGeminiError(e);
             setQueue(prev => {
                 const updated = [...prev];
-                updated[index] = { ...item, status: 'error', error: "Failed" };
+                updated[index] = { ...item, status: 'error', error: errorMsg };
                 return updated;
             });
         }
@@ -1182,7 +1187,10 @@ export const TranslatorView = () => {
         config: { responseMimeType: 'application/json' }
       });
       setOutput(JSON.parse(response.text || '{}').translation);
-    } catch (e) { setOutput("Translation failed."); } finally { setLoading(false); }
+    } catch (e) { 
+        const msg = handleGeminiError(e);
+        setOutput(msg); 
+    } finally { setLoading(false); }
   };
 
   return (

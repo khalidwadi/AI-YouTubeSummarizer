@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Loader2, Sparkles, Globe, MessageSquare, Send } from 'lucide-react';
-import { getYouTubeID, fetchTranscriptFromApi, ai, db } from '../services';
+import { getYouTubeID, fetchTranscriptFromApi, ai, db, handleGeminiError } from '../services';
 import { Button, Card, TTSPlayer, VideoPlayerWindow } from './Shared';
 import { useAppContext } from '../context';
 import { SummaryData, ChatMessage } from '../types';
@@ -108,8 +108,8 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
             }
 
          } catch (e) {
-             console.error(e);
-             alert("Failed to extract/summarize. Please check the URL or try again.");
+             const errorMsg = handleGeminiError(e);
+             alert(errorMsg);
          } finally {
              setLoading(false);
          }
@@ -130,7 +130,8 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
             
             setChatHistory(prev => [...prev, { role: 'model', text: response.text || "No response." }]);
         } catch (e) {
-            console.error(e);
+            const errorMsg = handleGeminiError(e);
+            setChatHistory(prev => [...prev, { role: 'model', text: errorMsg }]);
         }
     };
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Modality } from "@google/genai";
 import { Loader2, StopCircle, Play, Download, Share2, ExternalLink, AlertTriangle } from 'lucide-react';
-import { ai, decodeBase64, pcmToAudioBuffer, createWavBlob } from '../services';
+import { ai, decodeBase64, pcmToAudioBuffer, createWavBlob, handleGeminiError } from '../services';
 import { useAppContext } from '../context';
 
 export const Button = ({ children, onClick, variant = 'primary', className = '', disabled = false, title = '' }: any) => {
@@ -100,8 +100,8 @@ export const TTSPlayer = ({ text }: { text: string }) => {
         playBuffer(buffer);
 
     } catch (e) {
-        console.error("TTS Error", e);
-        alert("Failed to generate speech. Text might be too long or service busy.");
+        const msg = handleGeminiError(e);
+        alert(msg);
     } finally {
         setIsLoading(false);
     }
