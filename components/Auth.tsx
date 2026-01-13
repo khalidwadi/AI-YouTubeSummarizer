@@ -40,8 +40,10 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
       let msg = err.message;
       
       // Request: Specific error messages
+      // We check for multiple error codes that might indicate invalid credentials
       if (
           err.code === 'auth/invalid-credential' || 
+          err.code === 'auth/invalid-login-credentials' || // common in newer SDKs
           err.code === 'auth/user-not-found' || 
           err.code === 'auth/wrong-password' ||
           err.code === 'auth/invalid-email'
