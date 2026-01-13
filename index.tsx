@@ -11,21 +11,7 @@ import {
   onAuthStateChanged,
   User as FirebaseUser
 } from "firebase/auth";
-import { 
-  getFirestore,
-  collection,
-  doc,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  getDoc,
-  setDoc,
-  onSnapshot,
-  query,
-  orderBy,
-  increment,
-  serverTimestamp
-} from "firebase/firestore";
+import * as firestore from "firebase/firestore";
 import { 
   Play, 
   MessageSquare, 
@@ -99,8 +85,8 @@ import {
 } from 'lucide-react';
 
 // --- Firebase Configuration ---
-// Security Update: Keys are now read from environment variables.
-// If these are not set, the app will degrade gracefully to Guest Mode (no login/cloud sync).
+// SECURITY NOTE: DO NOT hardcode API keys here.
+// Use environment variables (e.g., .env.local) to inject keys during build/runtime.
 const firebaseConfig = {
   apiKey: process.env.FIREBASE_API_KEY,
   authDomain: process.env.FIREBASE_AUTH_DOMAIN,
@@ -118,8 +104,10 @@ try {
     if (firebaseConfig.apiKey) {
       app = initializeApp(firebaseConfig);
       auth = getAuth(app);
-      db = getFirestore(app);
+      db = firestore.getFirestore(app);
       analytics = getAnalytics(app);
+    } else {
+      console.warn("Firebase configuration is missing. The app will run in Guest Mode (no cloud sync).");
     }
 } catch (e) {
     console.error("Firebase init error:", e);
@@ -1013,7 +1001,7 @@ const SubscriptionView = ({ user, setUser, setView }: any) => {
             const creditsToAdd = priceId === 'price_unlimited_id' ? 999999 : 1000;
 
             if (db) {
-               await updateDoc(doc(db, "users", user.id), {
+               await firestore.updateDoc(firestore.doc(db, "users", user.id), {
                    plan: planName,
                    credits: creditsToAdd
                });
@@ -1139,8 +1127,8 @@ const RecorderView = ({ user }: { user: UserProfile | null }) => {
             return;
         }
 
-        const q = query(collection(db, "users", user.id, "records"), orderBy("timestamp", "desc"));
-        const unsubscribe = onSnapshot(q, (snapshot) => {
+        const q = firestore.query(firestore.collection(db, "users", user.id, "records"), firestore.orderBy("timestamp", "desc"));
+        const unsubscribe = firestore.onSnapshot(q, (snapshot) => {
             const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SoundRecord));
             setRecords(fetched);
         });
@@ -1162,7 +1150,7 @@ const RecorderView = ({ user }: { user: UserProfile | null }) => {
         }
 
         try {
-            await addDoc(collection(db, "users", user.id, "records"), {
+            await firestore.addDoc(firestore.collection(db, "users", user.id, "records"), {
                 text,
                 timestamp: Date.now()
             });
@@ -1178,7 +1166,7 @@ const RecorderView = ({ user }: { user: UserProfile | null }) => {
             localStorage.setItem('yt_sound_records', JSON.stringify(updated));
             return;
         }
-        await deleteDoc(doc(db, "users", user.id, "records", id));
+        await firestore.deleteDoc(firestore.doc(db, "users", user.id, "records", id));
     };
 
     const startRecording = async () => {
@@ -1308,8 +1296,8 @@ const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: SummaryDat
             return;
         }
 
-        const q = query(collection(db, "users", user.id, "history"), orderBy("timestamp", "desc"));
-        const unsubscribe = onSnapshot(q, (snapshot) => {
+        const q = firestore.query(firestore.collection(db, "users", user.id, "history"), firestore.orderBy("timestamp", "desc"));
+        const unsubscribe = firestore.onSnapshot(q, (snapshot) => {
             const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SummaryData));
             setHistory(fetched);
         });
@@ -1324,7 +1312,7 @@ const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: SummaryDat
             return;
         }
         if (item.id) {
-            await deleteDoc(doc(db, "users", user.id, "history", item.id));
+            await firestore.deleteDoc(firestore.doc(db, "users", user.id, "history", item.id));
         }
     };
 
@@ -1758,8 +1746,8 @@ const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
          // --- CREDIT CHECK LOGIC ---
          if (user && db) {
             // Re-fetch latest user data to ensure credit count is accurate (preventing stale state)
-            const userRef = doc(db, "users", user.id);
-            const userSnap = await getDoc(userRef);
+            const userRef = firestore.doc(db, "users", user.id);
+            const userSnap = await firestore.getDoc(userRef);
             if (userSnap.exists()) {
                 const userData = userSnap.data();
                 if (userData.credits <= 0) {
@@ -1829,19 +1817,13 @@ const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
             if (user && db) {
                 try {
                     // 1. Save History
-                    await addDoc(collection(db, "users", user.id), {
-                        ...summaryData,
-                        collectionType: "history" // Or put directly in subcollection
-                    }); 
-                    // Wait, above line is wrong structure based on previous code usage
-                    // Correct usage per previous code: 
-                    await addDoc(collection(db, "users", user.id, "history"), summaryData);
+                    await firestore.addDoc(firestore.collection(db, "users", user.id, "history"), summaryData);
                     
                     // 2. Deduct Credit (Atomic Increment)
-                    const userRef = doc(db, "users", user.id);
-                    await updateDoc(userRef, {
-                        credits: increment(-1),
-                        totalRequests: increment(1)
+                    const userRef = firestore.doc(db, "users", user.id);
+                    await firestore.updateDoc(userRef, {
+                        credits: firestore.increment(-1),
+                        totalRequests: firestore.increment(1)
                     });
                 } catch (e) {
                     console.error("Failed to update credits/history", e);
@@ -1996,10 +1978,10 @@ const AppContent = () => {
       const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
           if (firebaseUser) {
               // Get User Profile from Firestore to know Plan/Admin status
-              const userDocRef = doc(db, "users", firebaseUser.uid);
+              const userDocRef = firestore.doc(db, "users", firebaseUser.uid);
               
               // Use onSnapshot for real-time credit updates
-              const unsubUser = onSnapshot(userDocRef, async (docSnap) => {
+              const unsubUser = firestore.onSnapshot(userDocRef, async (docSnap) => {
                   if (docSnap.exists()) {
                       const userData = docSnap.data();
                       setUser({
@@ -2022,13 +2004,13 @@ const AppContent = () => {
                           credits: 10, // Default 10 Credits
                           totalRequests: 0
                       };
-                      await setDoc(userDocRef, {
+                      await firestore.setDoc(userDocRef, {
                           email: newUser.email,
                           plan: newUser.plan,
                           isAdmin: newUser.isAdmin,
                           credits: newUser.credits,
                           totalRequests: newUser.totalRequests,
-                          createdAt: serverTimestamp()
+                          createdAt: firestore.serverTimestamp()
                       });
                       setUser(newUser);
                   }
@@ -2045,7 +2027,7 @@ const AppContent = () => {
 
   const handleLogin = async () => {
       if (!auth) {
-          alert("Firebase config missing in index.tsx");
+          alert("Firebase authentication is not configured in this environment. The app is running in Guest Mode (local storage only).");
           return;
       }
       const provider = new GoogleAuthProvider();
