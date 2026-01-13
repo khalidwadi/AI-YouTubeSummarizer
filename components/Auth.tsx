@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Mail, Lock, User, ArrowRight, AlertCircle, Chrome, ArrowLeft, UserCircle, ShieldAlert, Camera, Upload } from 'lucide-react';
+import { Mail, Lock, User, ArrowRight, AlertCircle, Chrome, ArrowLeft, UserCircle, ShieldAlert, Camera, Upload, CheckCircle } from 'lucide-react';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   signInWithPopup, 
   GoogleAuthProvider,
-  updateProfile
+  updateProfile,
+  sendEmailVerification,
+  signOut
 } from "firebase/auth";
 import { auth, storage, ref, uploadBytes, getDownloadURL } from '../services';
 import { Button, Card } from './Shared';
@@ -22,6 +24,9 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
   const [name, setName] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  
+  // Verification State
+  const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -40,10 +45,9 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
       let msg = err.message;
       
       // Request: Specific error messages
-      // We check for multiple error codes that might indicate invalid credentials
       if (
           err.code === 'auth/invalid-credential' || 
-          err.code === 'auth/invalid-login-credentials' || // common in newer SDKs
+          err.code === 'auth/invalid-login-credentials' || 
           err.code === 'auth/user-not-found' || 
           err.code === 'auth/wrong-password' ||
           err.code === 'auth/invalid-email'
@@ -76,7 +80,6 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
       await signInWithPopup(auth, new GoogleAuthProvider());
       setView('dashboard');
     } catch (err: any) {
-      // Auto-fallback for unauthorized domains (common in preview environments)
       if (err.code === 'auth/unauthorized-domain') {
           console.warn("Domain not authorized. Falling back to Guest Mode.");
           handleGuestLogin();
@@ -107,17 +110,34 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
 
     setLoading(true);
 
-    // If Firebase Auth is not available, we use Local Auth fallback
     if (!auth) {
         handleGuestLogin();
         return;
     }
 
-    // Normal Firebase Flow
     try {
       if (isLogin) {
-        await signInWithEmailAndPassword(auth, email, password);
+        // --- LOGIN FLOW ---
+        const userCredential = await signInWithEmailAndPassword(auth, email, password);
+        const user = userCredential.user;
+
+        if (!user.emailVerified) {
+            // If not verified, try sending verification email again and show message
+            try {
+                await sendEmailVerification(user);
+            } catch (e) {
+                console.warn("Verification email already sent or rate limited", e);
+            }
+            await signOut(auth); // Restrict access
+            setVerificationEmail(user.email);
+            setLoading(false);
+            return;
+        }
+
+        setView('dashboard');
+
       } else {
+        // --- REGISTRATION FLOW ---
         const userCredential = await createUserWithEmailAndPassword(auth, email, password);
         const user = userCredential.user;
         
@@ -131,7 +151,6 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
                 photoURL = await getDownloadURL(storageRef);
             } catch (uploadErr) {
                 console.error("Photo upload failed", uploadErr);
-                // Continue registration even if photo fails
             }
         }
 
@@ -140,14 +159,73 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
                 displayName: name,
                 photoURL: photoURL || undefined
             });
+            
+            // Send verification email
+            try {
+                await sendEmailVerification(user);
+            } catch (e) {
+                console.error("Failed to send verification email", e);
+                // We proceed anyway to show the screen
+            }
+
+            // Sign out immediately so they can't access dashboard
+            await signOut(auth);
+            
+            setVerificationEmail(user.email);
         }
       }
-      setView('dashboard');
     } catch (err: any) {
       handleAuthError(err);
+    } finally {
+        // If we didn't switch views or show verification, ensure loading stops on error
+        if (!verificationEmail) setLoading(false);
     }
   };
 
+  // --- Verification Screen ---
+  if (verificationEmail) {
+      return (
+        <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50 dark:bg-dark transition-colors duration-300">
+            <div className="w-full max-w-md">
+                 <Button 
+                    variant="ghost" 
+                    onClick={() => setView('landing')} 
+                    className="mb-8 !p-0 hover:bg-transparent text-gray-500 hover:text-primary"
+                >
+                    <ArrowLeft size={16} /> Back to Home
+                </Button>
+                
+                <Card className="!p-8 shadow-xl border-t-4 border-primary text-center">
+                    <div className="w-20 h-20 bg-green-100 dark:bg-green-500/20 rounded-full flex items-center justify-center mx-auto mb-6 text-green-600 dark:text-green-400">
+                        <CheckCircle size={40} />
+                    </div>
+                    <h2 className="text-2xl font-display font-bold text-gray-800 dark:text-white mb-4">
+                        Verify your email
+                    </h2>
+                    <p className="text-gray-600 dark:text-gray-300 mb-8 leading-relaxed">
+                        We have sent you a verification email to <br/>
+                        <span className="font-bold text-primary">{verificationEmail}</span>. 
+                        <br/><br/>
+                        Verify it and log in.
+                    </p>
+                    <Button 
+                        onClick={() => {
+                            setVerificationEmail(null);
+                            setIsLogin(true);
+                            setError('');
+                            setLoading(false);
+                        }}
+                        className="w-full !py-3"
+                    >
+                        Back to Login
+                    </Button>
+                </Card>
+            </div>
+        </div>
+      );
+  }
+
+  // --- Main Auth Form ---
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50 dark:bg-dark transition-colors duration-300">
       <div className="w-full max-w-md">
