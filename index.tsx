@@ -184,7 +184,7 @@ const AppContent = () => {
        <main className="flex-1 overflow-y-auto relative">
           {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} setView={setView} />}
           {view === 'recorder' && <RecorderView user={user} />}
-          {view === 'tts' && <TextToSpeechView />}
+          {view === 'tts' && <TextToSpeechView user={user} />}
           {view === 'history' && <HistoryView onLoadSummary={handleLoadSummary} user={user} />}
           {view === 'bulk' && <BulkExtractView user={user} />}
           {view === 'api_settings' && <ApiSettingsView />}

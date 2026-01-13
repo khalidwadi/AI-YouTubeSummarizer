@@ -44,3 +44,11 @@ export interface SoundRecord {
   text: string;
   summary?: string;
 }
+
+export interface TTSData {
+  id: string;
+  text: string;
+  voice: string;
+  language: string;
+  timestamp: number;
+}

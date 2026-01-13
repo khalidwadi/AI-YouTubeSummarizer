@@ -3,7 +3,7 @@ import {
   User, Crown, Shield, CheckCircle, CreditCard, Lock, Mic, Radio, FileText, 
   Trash2, Loader2, MicOff, History, Key, Layers, Globe, Languages, ArrowRightLeft, Copy,
   Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles, Flame, PlayCircle, ExternalLink,
-  Download, Share2, Check, X, Calendar, Volume2, StopCircle, Play
+  Download, Share2, Check, X, Calendar, Volume2, StopCircle, Play, RotateCcw, Clock
 } from 'lucide-react';
 import { Modality } from "@google/genai";
 import { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc, getDoc, increment } from "firebase/firestore";
@@ -11,10 +11,10 @@ import { blobToBase64, db, ai, saveFirebaseConfig, resetFirebaseConfig, getYouTu
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';
 import { LANGUAGES_LIST, VOICE_OPTIONS } from '../constants';
-import { SummaryData, SoundRecord, UserProfile } from '../types';
+import { SummaryData, SoundRecord, UserProfile, TTSData } from '../types';
 
 // --- Text To Speech View ---
-export const TextToSpeechView = () => {
+export const TextToSpeechView = ({ user }: { user: UserProfile | null }) => {
     const { t } = useAppContext();
     const [text, setText] = useState('');
     const [selectedLang, setSelectedLang] = useState('Auto-Detect');
@@ -22,6 +22,7 @@ export const TextToSpeechView = () => {
     const [isPlaying, setIsPlaying] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
+    const [history, setHistory] = useState<TTSData[]>([]);
     const audioContextRef = useRef<AudioContext | null>(null);
     const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
 
@@ -32,6 +33,73 @@ export const TextToSpeechView = () => {
             if (audioContextRef.current) audioContextRef.current.close();
         };
     }, []);
+
+    // Fetch History
+    useEffect(() => {
+        const isLocalUser = user?.id?.startsWith('local-');
+        if (!user || !db || isLocalUser) {
+            const saved = localStorage.getItem('tts_history');
+            if (saved) setHistory(JSON.parse(saved).sort((a: any, b: any) => b.timestamp - a.timestamp));
+            return;
+        }
+        const q = query(collection(db, "users", user.id, "tts_history"), orderBy("timestamp", "desc"));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            setHistory(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TTSData)));
+        });
+        return () => unsubscribe();
+    }, [user]);
+
+    const addToHistory = async (text: string, voice: string, lang: string) => {
+        const newItem: TTSData = {
+            id: crypto.randomUUID(),
+            text,
+            voice,
+            language: lang,
+            timestamp: Date.now()
+        };
+        
+        const isLocalUser = user?.id?.startsWith('local-');
+        if (!user || !db || isLocalUser) {
+            const updated = [newItem, ...history];
+            setHistory(updated);
+            localStorage.setItem('tts_history', JSON.stringify(updated));
+            return;
+        }
+        
+        // Remove ID from object before sending to Firestore as doc ID is separate
+        const { id, ...data } = newItem;
+        await addDoc(collection(db, "users", user.id, "tts_history"), data);
+    };
+
+    const deleteHistoryItem = async (itemId: string) => {
+        const isLocalUser = user?.id?.startsWith('local-');
+        if (!user || !db || isLocalUser) {
+            const updated = history.filter(h => h.id !== itemId);
+            setHistory(updated);
+            localStorage.setItem('tts_history', JSON.stringify(updated));
+            return;
+        }
+        await deleteDoc(doc(db, "users", user.id, "tts_history", itemId));
+    };
+
+    const handleLoadHistory = (item: TTSData) => {
+        setText(item.text);
+        setSelectedVoice(item.voice);
+        setSelectedLang(item.language);
+        // Reset audio state when loading old text
+        setAudioBuffer(null);
+        setIsPlaying(false);
+        if (sourceNodeRef.current) sourceNodeRef.current.stop();
+        // Scroll to top
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const handleNewProject = () => {
+        setText('');
+        setAudioBuffer(null);
+        setIsPlaying(false);
+        if (sourceNodeRef.current) sourceNodeRef.current.stop();
+    };
 
     const handleGenerateAudio = async () => {
         if (!text.trim()) return;
@@ -72,6 +140,9 @@ export const TextToSpeechView = () => {
             const buffer = pcmToAudioBuffer(bytes, audioContextRef.current);
             setAudioBuffer(buffer);
             playBuffer(buffer);
+
+            // Add to history on success
+            addToHistory(text, selectedVoice, selectedLang);
 
         } catch (e) {
             console.error("TTS Error", e);
@@ -120,13 +191,18 @@ export const TextToSpeechView = () => {
 
     return (
         <div className="p-6 max-w-5xl mx-auto space-y-6">
-            <div className="flex items-center gap-3 mb-8">
-                <div className="p-3 bg-indigo-500/10 rounded-xl text-indigo-500">
-                    <Volume2 size={32} />
+            <div className="flex items-center justify-between mb-8">
+                <div className="flex items-center gap-3">
+                    <div className="p-3 bg-indigo-500/10 rounded-xl text-indigo-500">
+                        <Volume2 size={32} />
+                    </div>
+                    <div>
+                        <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white">{t('ttsTitle')}</h1>
+                    </div>
                 </div>
-                <div>
-                    <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white">{t('ttsTitle')}</h1>
-                </div>
+                <Button onClick={handleNewProject} variant="outline" className="!py-2">
+                    <RotateCcw size={16} className="mr-2" /> New Project
+                </Button>
             </div>
 
             <div className="grid md:grid-cols-3 gap-6">
@@ -201,6 +277,48 @@ export const TextToSpeechView = () => {
                          )}
                     </div>
                 </Card>
+            </div>
+            
+            {/* History Section */}
+            <div className="mt-8">
+                 <h2 className="text-xl font-bold font-display text-gray-800 dark:text-white mb-4 flex items-center gap-2">
+                     <Clock size={20} className="text-primary" /> History
+                 </h2>
+                 {history.length === 0 ? (
+                     <div className="text-center py-12 text-gray-500 border-2 border-dashed border-gray-200 dark:border-white/5 rounded-xl">
+                         <History size={48} className="mx-auto mb-2 opacity-30" />
+                         <p>No generation history yet</p>
+                     </div>
+                 ) : (
+                     <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                         {history.map(item => (
+                             <Card key={item.id} className="!p-4 flex flex-col group hover:border-primary/50 transition-colors">
+                                 <div className="flex justify-between items-start mb-2">
+                                     <div className="flex items-center gap-2">
+                                         <span className="text-xs font-bold bg-primary/10 text-primary px-2 py-0.5 rounded">{item.voice}</span>
+                                         <span className="text-xs text-gray-400">{new Date(item.timestamp).toLocaleDateString()}</span>
+                                     </div>
+                                     <button 
+                                        onClick={(e) => { e.stopPropagation(); deleteHistoryItem(item.id); }}
+                                        className="text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                     >
+                                         <Trash2 size={14} />
+                                     </button>
+                                 </div>
+                                 <p className="text-sm text-gray-600 dark:text-gray-300 line-clamp-3 mb-4 flex-grow font-serif">
+                                     "{item.text}"
+                                 </p>
+                                 <Button 
+                                    onClick={() => handleLoadHistory(item)} 
+                                    variant="ghost" 
+                                    className="!py-1.5 !text-xs w-full bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10"
+                                 >
+                                    Load Project
+                                 </Button>
+                             </Card>
+                         ))}
+                     </div>
+                 )}
             </div>
         </div>
     );
