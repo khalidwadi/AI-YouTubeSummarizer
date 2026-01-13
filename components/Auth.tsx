@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, Lock, User, ArrowRight, AlertCircle, Chrome, ArrowLeft, UserCircle } from 'lucide-react';
+import { Mail, Lock, User, ArrowRight, AlertCircle, Chrome, ArrowLeft, UserCircle, ShieldAlert } from 'lucide-react';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -20,14 +20,40 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const handleGuestLogin = () => {
+      setLoading(true);
+      setTimeout(() => {
+          onLocalLogin("guest@example.com", "Guest User");
+          setLoading(false);
+      }, 800);
+  };
+
+  const handleAuthError = (err: any) => {
+      console.error("Auth Error:", err);
+      let msg = err.message;
+      if (err.code === 'auth/email-already-in-use') msg = 'Email is already registered.';
+      if (err.code === 'auth/invalid-email') msg = 'Invalid email address.';
+      if (err.code === 'auth/weak-password') msg = 'Password must be at least 6 characters.';
+      if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') msg = 'Invalid email or password.';
+      
+      if (err.code === 'auth/unauthorized-domain') {
+          msg = "Domain not authorized in Firebase Console. Please add this domain to Authentication > Settings > Authorized Domains.";
+      }
+      if (err.code === 'auth/operation-not-allowed') {
+          msg = "Email/Password provider is not enabled in Firebase Console.";
+      }
+      if (err.code === 'auth/popup-closed-by-user') {
+          msg = "Sign in popup was closed.";
+      }
+
+      setError(msg);
+      setLoading(false);
+  };
+
   const handleGoogleLogin = async () => {
     // If Firebase isn't configured, we simulate a Google login with a default user
     if (!auth) {
-        setLoading(true);
-        setTimeout(() => {
-            onLocalLogin("user@gmail.com", "Google User");
-            setLoading(false);
-        }, 1000);
+        handleGuestLogin();
         return;
     }
 
@@ -37,10 +63,7 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
       await signInWithPopup(auth, new GoogleAuthProvider());
       setView('dashboard');
     } catch (err: any) {
-      console.error(err);
-      setError(err.message || "Google sign in failed");
-    } finally {
-      setLoading(false);
+      handleAuthError(err);
     }
   };
 
@@ -54,10 +77,7 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
 
     // If Firebase Auth is not available, we use Local Auth fallback
     if (!auth) {
-        setTimeout(() => {
-            onLocalLogin(email, name || email.split('@')[0]);
-            setLoading(false);
-        }, 800);
+        handleGuestLogin();
         return;
     }
 
@@ -73,14 +93,7 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
       }
       setView('dashboard');
     } catch (err: any) {
-      let msg = err.message;
-      if (err.code === 'auth/email-already-in-use') msg = 'Email is already registered.';
-      if (err.code === 'auth/invalid-email') msg = 'Invalid email address.';
-      if (err.code === 'auth/weak-password') msg = 'Password must be at least 6 characters.';
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') msg = 'Invalid email or password.';
-      setError(msg);
-    } finally {
-      setLoading(false);
+      handleAuthError(err);
     }
   };
 
@@ -106,9 +119,19 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
           </div>
 
           {error && (
-            <div className="mb-6 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg flex items-start gap-3 text-red-600 dark:text-red-400 text-sm">
-              <AlertCircle size={18} className="shrink-0 mt-0.5" />
-              <span>{error}</span>
+            <div className="mb-6 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg flex flex-col gap-2 text-red-600 dark:text-red-400 text-sm">
+              <div className="flex items-start gap-3">
+                 <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                 <span>{error}</span>
+              </div>
+              {(error.includes("authorized") || error.includes("configured") || error.includes("provider")) && (
+                  <button 
+                    onClick={handleGuestLogin}
+                    className="text-left underline font-bold hover:text-red-700 dark:hover:text-red-300 mt-1"
+                  >
+                    Ignore and continue as Guest &rarr;
+                  </button>
+              )}
             </div>
           )}
 
@@ -167,15 +190,27 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
             <div className="h-px bg-gray-200 dark:bg-white/10 flex-1" />
           </div>
 
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={loading}
-            className="w-full bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/10 text-gray-700 dark:text-white font-medium py-3 px-4 rounded-lg transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Chrome size={20} className="text-gray-900 dark:text-white" />
-            Google
-          </button>
+          <div className="space-y-3">
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                disabled={loading}
+                className="w-full bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/10 text-gray-700 dark:text-white font-medium py-3 px-4 rounded-lg transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Chrome size={20} className="text-gray-900 dark:text-white" />
+                Google
+              </button>
+              
+              <button
+                type="button"
+                onClick={handleGuestLogin}
+                disabled={loading}
+                className="w-full bg-transparent border border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 text-gray-500 dark:text-gray-400 font-medium py-3 px-4 rounded-lg transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+              >
+                <UserCircle size={18} />
+                Continue as Guest
+              </button>
+          </div>
 
           <div className="mt-8 text-center text-sm text-gray-500">
             {isLogin ? "Don't have an account? " : "Already have an account? "}
@@ -190,7 +225,7 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
           {!auth && (
              <div className="mt-4 text-center">
                  <p className="text-[10px] text-gray-400">
-                    Running in Guest Mode. <button onClick={() => setView('api_settings')} className="underline hover:text-primary">Configure Firebase</button>
+                    Configuration Missing. <button onClick={() => setView('api_settings')} className="underline hover:text-primary">Setup Keys</button>
                  </p>
              </div>
           )}
