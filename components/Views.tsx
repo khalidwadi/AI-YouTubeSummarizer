@@ -4,7 +4,8 @@ import {
   Trash2, Loader2, MicOff, History, Key, Layers, Globe, Languages, ArrowRightLeft, Copy,
   Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles
 } from 'lucide-react';
-import { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc } from "firebase/firestore";
+import * as Firestore from "firebase/firestore";
+const { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc } = Firestore as any;
 import { blobToBase64, db, ai } from '../services';
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';

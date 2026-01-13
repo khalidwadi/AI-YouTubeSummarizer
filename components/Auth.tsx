@@ -1,0 +1,186 @@
+import React, { useState } from 'react';
+import { Mail, Lock, User, ArrowRight, AlertCircle, Chrome, ArrowLeft } from 'lucide-react';
+import { 
+  signInWithEmailAndPassword, 
+  createUserWithEmailAndPassword, 
+  signInWithPopup, 
+  GoogleAuthProvider,
+  updateProfile
+} from "firebase/auth";
+import { auth } from '../services';
+import { Button, Card } from './Shared';
+import { useAppContext } from '../context';
+
+export const AuthView = ({ setView }: { setView: (v: any) => void }) => {
+  const { t } = useAppContext();
+  const [isLogin, setIsLogin] = useState(true);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleGoogleLogin = async () => {
+    if (!auth) return setError("Authentication service not configured. Please add Firebase API keys.");
+    setLoading(true);
+    setError('');
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      setView('dashboard');
+    } catch (err: any) {
+      console.error(err);
+      setError(err.message || "Google sign in failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!auth) return setError("Authentication service not configured. Please add Firebase API keys.");
+    if (!email || !password) return setError("Please fill in all fields");
+    if (!isLogin && !name) return setError("Please enter your name");
+
+    setLoading(true);
+    setError('');
+
+    try {
+      if (isLogin) {
+        await signInWithEmailAndPassword(auth, email, password);
+      } else {
+        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+        if (userCredential.user) {
+            await updateProfile(userCredential.user, { displayName: name });
+        }
+      }
+      // The onAuthStateChanged listener in index.tsx will handle the redirect and DB creation
+      setView('dashboard');
+    } catch (err: any) {
+      let msg = err.message;
+      if (err.code === 'auth/email-already-in-use') msg = 'Email is already registered.';
+      if (err.code === 'auth/invalid-email') msg = 'Invalid email address.';
+      if (err.code === 'auth/weak-password') msg = 'Password must be at least 6 characters.';
+      if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') msg = 'Invalid email or password.';
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50 dark:bg-dark transition-colors duration-300">
+      <div className="w-full max-w-md">
+        <Button 
+            variant="ghost" 
+            onClick={() => setView('landing')} 
+            className="mb-8 !p-0 hover:bg-transparent text-gray-500 hover:text-primary"
+        >
+            <ArrowLeft size={16} /> Back to Home
+        </Button>
+
+        <Card className="!p-8 shadow-xl border-t-4 border-primary">
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white mb-2">
+              {isLogin ? 'Welcome Back' : 'Create Account'}
+            </h1>
+            <p className="text-gray-500 text-sm">
+              {isLogin ? 'Enter your credentials to access your account' : 'Start summarizing videos with AI today'}
+            </p>
+          </div>
+
+          {error && (
+            <div className="mb-6 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg flex items-start gap-3 text-red-600 dark:text-red-400 text-sm">
+              <AlertCircle size={18} className="shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {!auth && (
+             <div className="mb-6 p-4 bg-orange-50 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/20 rounded-lg flex items-start gap-3 text-orange-600 dark:text-orange-400 text-sm">
+              <AlertCircle size={18} className="shrink-0 mt-0.5" />
+              <span>
+                  <strong>Configuration Missing:</strong> Firebase API keys are not set. Auth features will be disabled. 
+                  Use Guest Mode or set keys in <code>services.ts</code>.
+              </span>
+            </div>
+          )}
+
+          <form onSubmit={handleEmailAuth} className="space-y-4">
+            {!isLogin && (
+              <div className="relative group">
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary transition-colors" size={18} />
+                <input
+                  type="text"
+                  placeholder="Full Name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 pl-10 pr-4 outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all text-gray-800 dark:text-white placeholder:text-gray-400"
+                />
+              </div>
+            )}
+            
+            <div className="relative group">
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary transition-colors" size={18} />
+              <input
+                type="email"
+                placeholder="Email Address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 pl-10 pr-4 outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all text-gray-800 dark:text-white placeholder:text-gray-400"
+              />
+            </div>
+
+            <div className="relative group">
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary transition-colors" size={18} />
+              <input
+                type="password"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 pl-10 pr-4 outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all text-gray-800 dark:text-white placeholder:text-gray-400"
+              />
+            </div>
+
+            <Button 
+                type="submit" 
+                className="w-full !py-3 mt-2" 
+                disabled={loading || !auth}
+            >
+              {loading ? (
+                  <span className="flex items-center gap-2">Processing...</span>
+              ) : (
+                  <span className="flex items-center gap-2">{isLogin ? 'Sign In' : 'Sign Up'} <ArrowRight size={18} /></span>
+              )}
+            </Button>
+          </form>
+
+          <div className="my-6 flex items-center gap-4">
+            <div className="h-px bg-gray-200 dark:bg-white/10 flex-1" />
+            <span className="text-xs text-gray-400 font-bold uppercase">Or continue with</span>
+            <div className="h-px bg-gray-200 dark:bg-white/10 flex-1" />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={loading || !auth}
+            className="w-full bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/10 text-gray-700 dark:text-white font-medium py-3 px-4 rounded-lg transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Chrome size={20} className="text-gray-900 dark:text-white" />
+            Google
+          </button>
+
+          <div className="mt-8 text-center text-sm text-gray-500">
+            {isLogin ? "Don't have an account? " : "Already have an account? "}
+            <button 
+                onClick={() => { setIsLogin(!isLogin); setError(''); }} 
+                className="text-primary font-bold hover:underline"
+            >
+              {isLogin ? 'Sign Up' : 'Sign In'}
+            </button>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+};

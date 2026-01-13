@@ -1,10 +1,22 @@
 import { initializeApp } from "firebase/app";
 import { getAnalytics } from "firebase/analytics";
-import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { 
+  getAuth, 
+  signInWithPopup, 
+  GoogleAuthProvider, 
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  updateProfile
+} from "firebase/auth";
+import * as Firestore from "firebase/firestore";
 import { GoogleGenAI } from "@google/genai";
 
+const { getFirestore } = Firestore as any;
+
 // --- Firebase Configuration ---
+// Note: In a real app, these values come from process.env.
+// If process.env is missing (e.g. some CodeSandbox environments), fallback logic is handled below.
 const firebaseConfig = {
   apiKey: process.env.FIREBASE_API_KEY,
   authDomain: process.env.FIREBASE_AUTH_DOMAIN,
@@ -18,22 +30,39 @@ const firebaseConfig = {
 let app, auth, db, analytics;
 
 try {
-    if (firebaseConfig.apiKey) {
+    // Check if apiKey is present and looks valid (not undefined or empty string)
+    if (firebaseConfig.apiKey && firebaseConfig.apiKey.length > 0) {
       app = initializeApp(firebaseConfig);
       auth = getAuth(app);
       db = getFirestore(app);
       analytics = getAnalytics(app);
     } else {
-      console.warn("Firebase configuration is missing. The app will run in Guest Mode (no cloud sync).");
+      console.warn("Firebase configuration is missing or invalid. The app will run in Guest Mode (Authentication disabled).");
     }
 } catch (e) {
-    console.error("Firebase init error:", e);
+    console.error("Firebase initialization failed:", e);
 }
 
-export { app, auth, db, analytics };
+// Export Auth functions so components don't import directly from firebase/auth 
+// (keeps dependency management cleaner if we swap SDKs later)
+export { 
+  app, 
+  auth, 
+  db, 
+  analytics,
+  signInWithPopup,
+  GoogleAuthProvider,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  updateProfile
+};
 
 // --- AI Client ---
-export const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+// Ensure API key is present
+const aiApiKey = process.env.API_KEY || '';
+if (!aiApiKey) console.warn("Gemini API Key is missing.");
+export const ai = new GoogleGenAI({ apiKey: aiApiKey });
 
 // --- Helpers ---
 

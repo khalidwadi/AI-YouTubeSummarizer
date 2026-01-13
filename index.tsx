@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { onAuthStateChanged, signInWithPopup, GoogleAuthProvider } from "firebase/auth";
-import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
+import * as Firestore from "firebase/firestore";
+const { doc, onSnapshot, setDoc, serverTimestamp } = Firestore as any;
 import { Cpu, Sparkles, CheckCircle, User, Shield, Zap, FileText, Download, Globe, FileJson, Mic, Volume2, Languages } from 'lucide-react';
 
 import { auth, db } from './services';
@@ -12,6 +13,7 @@ import { Button, Card, WindowVideoPreview, VideoPlayerWindow } from './component
 import { Sidebar } from './components/Sidebar';
 import { Footer } from './components/Footer';
 import { Dashboard } from './components/Dashboard';
+import { AuthView } from './components/Auth';
 import { 
   SubscriptionView, RecorderView, HistoryView, ApiSettingsView, 
   BulkExtractView, TranslatorView, AdminView 
@@ -22,7 +24,7 @@ import { getYouTubeID } from './services';
 
 const AppContent = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [view, setView] = useState<'landing' | 'dashboard' | 'history' | 'translator' | 'admin' | 'subscription' | 'bulk' | 'api_settings' | 'recorder'>('landing');
+  const [view, setView] = useState<'landing' | 'dashboard' | 'history' | 'translator' | 'admin' | 'subscription' | 'bulk' | 'api_settings' | 'recorder' | 'auth'>('landing');
   const [loadedSummary, setLoadedSummary] = useState<SummaryData | null>(null);
   const [landingUrl, setLandingUrl] = useState('');
   const { lang, theme, t } = React.useContext(AppContext);
@@ -65,7 +67,10 @@ const AppContent = () => {
                       setUser(newUser);
                   }
               });
-              if (view === 'landing') setView('dashboard');
+              
+              // Only redirect to dashboard if explicitly on auth or landing page
+              if (view === 'auth' || view === 'landing') setView('dashboard');
+              
               return () => unsubUser();
           } else {
               setUser(null);
@@ -74,10 +79,8 @@ const AppContent = () => {
       return () => unsubscribe();
   }, []);
 
-  const handleLogin = async () => {
-      if (!auth) return alert("Firebase authentication not configured.");
-      try { await signInWithPopup(auth, new GoogleAuthProvider()); } 
-      catch (error: any) { alert("Login error: " + error.message); }
+  const handleLogin = () => {
+      setView('auth');
   };
 
   const handleLoadSummary = (data: SummaryData) => {
@@ -90,7 +93,7 @@ const AppContent = () => {
       setView('dashboard');
   };
 
-  // Inline Landing Page for simplicity in this refactor
+  // Inline Landing Page
   const LandingPage = () => {
      const { t } = React.useContext(AppContext);
      const [inputUrl, setInputUrl] = useState('');
@@ -108,7 +111,7 @@ const AppContent = () => {
              <Cpu className="text-primary w-8 h-8" />
              <span className="text-xl font-display font-bold tracking-tight">{t('appTitle')}<span className="text-primary">{t('appTitleSuffix')}</span></span>
           </div>
-          <Button onClick={() => { if (user) setView('dashboard'); else handleLogin(); }}>{user ? t('dashboard') : t('login')}</Button>
+          <Button onClick={() => { if (user) setView('dashboard'); else setView('auth'); }}>{user ? t('dashboard') : t('login')}</Button>
        </nav>
       <div className="relative pt-32 pb-20 px-6 flex flex-col items-center justify-center overflow-hidden text-center min-h-[90vh]">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-xs font-mono text-accent mb-6"><Sparkles size={12} /> Powered by Gemini 3 Flash</div>
@@ -124,6 +127,7 @@ const AppContent = () => {
   )};
 
   if (view === 'landing') return <LandingPage />;
+  if (view === 'auth') return <AuthView setView={setView} />;
 
   return (
     <div className={`flex h-screen bg-white dark:bg-dark transition-colors duration-300 overflow-hidden ${lang === 'ar' ? 'rtl' : 'ltr'}`}>
