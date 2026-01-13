@@ -1,0 +1,285 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  User, Crown, Shield, CheckCircle, CreditCard, Lock, Mic, Radio, FileText, 
+  Trash2, Loader2, MicOff, History, Key, Layers, Globe, Languages, ArrowRightLeft, Copy,
+  Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles
+} from 'lucide-react';
+import { doc, updateDoc, query, collection, orderBy, onSnapshot, addDoc, deleteDoc } from "firebase/firestore";
+import { blobToBase64, db, ai } from '../services';
+import { Button, Card } from './Shared';
+import { useAppContext } from '../context';
+import { LANGUAGES_LIST } from '../constants';
+import { SummaryData, SoundRecord, UserProfile } from '../types';
+
+// --- Subscription View ---
+export const SubscriptionView = ({ user, setUser, setView }: any) => {
+    const { t } = useAppContext();
+    const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+    const [processing, setProcessing] = useState(false);
+
+    const plans = [
+        {
+            name: t('planFree'),
+            price: 0,
+            credits: 10,
+            period: '/day',
+            features: [t('freeFeatures').split(',')[0], t('freeFeatures').split(',')[1], t('freeFeatures').split(',')[2]],
+            active: user?.plan === 'Free',
+            icon: User,
+            buttonText: 'Current Plan',
+            action: () => {}
+        },
+        {
+            name: t('planPro'),
+            price: billingCycle === 'monthly' ? 10 : 100,
+            credits: 1000,
+            period: billingCycle === 'monthly' ? '/mo' : '/yr',
+            features: [t('proFeatures').split(',')[0], t('proFeatures').split(',')[1], t('proFeatures').split(',')[2], 'Priority Support', 'API Access'],
+            active: user?.plan === 'Pro',
+            highlight: true,
+            icon: Crown,
+            buttonText: 'Upgrade to Pro',
+            action: () => handleStripeCheckout('price_pro_id')
+        },
+        {
+            name: 'Unlimited',
+            price: billingCycle === 'monthly' ? 25 : 250,
+            credits: 'Unlimited',
+            period: billingCycle === 'monthly' ? '/mo' : '/yr',
+            features: ['Unlimited Credits', 'Fair usage policy', '24/7 Support', 'Early access to features', 'Commercial License'],
+            active: user?.plan === 'Unlimited',
+            icon: Shield,
+            buttonText: 'Get Unlimited',
+            action: () => handleStripeCheckout('price_unlimited_id')
+        }
+    ];
+
+    const handleStripeCheckout = async (priceId: string) => {
+        if (!user) return alert("Please login first.");
+        setProcessing(true);
+        try {
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            const planName = priceId === 'price_unlimited_id' ? 'Unlimited' : 'Pro';
+            const creditsToAdd = priceId === 'price_unlimited_id' ? 999999 : 1000;
+
+            if (db) {
+               await updateDoc(doc(db, "users", user.id), {
+                   plan: planName,
+                   credits: creditsToAdd
+               });
+               setUser({ ...user, plan: planName, credits: creditsToAdd });
+               alert(`Successfully upgraded to ${planName}!`);
+               setView('dashboard');
+            }
+        } catch (error) {
+            console.error("Checkout failed", error);
+            alert("Checkout failed. Please try again.");
+        } finally {
+            setProcessing(false);
+        }
+    };
+
+    return (
+        <div className="p-6 max-w-6xl mx-auto space-y-8">
+            <div className="text-center mb-12">
+                <h1 className="text-4xl font-display font-bold text-gray-800 dark:text-white mb-4">{t('choosePlan')}</h1>
+                <p className="text-gray-500 dark:text-gray-400 max-w-lg mx-auto mb-8">Unlock the full power of AI summarization with our Pro plan.</p>
+                <div className="inline-flex bg-gray-100 dark:bg-white/5 p-1 rounded-xl relative">
+                    <button onClick={() => setBillingCycle('monthly')} className={`px-6 py-2 rounded-lg text-sm font-bold transition-all ${billingCycle === 'monthly' ? 'bg-white dark:bg-white/10 text-primary shadow-sm' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}>{t('billingMonthly')}</button>
+                    <button onClick={() => setBillingCycle('yearly')} className={`px-6 py-2 rounded-lg text-sm font-bold transition-all ${billingCycle === 'yearly' ? 'bg-white dark:bg-white/10 text-primary shadow-sm' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}>{t('billingYearly')}</button>
+                </div>
+            </div>
+            <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+                {plans.map((plan) => (
+                    <div key={plan.name} className={`relative rounded-2xl p-8 transition-all duration-300 ${plan.highlight ? 'bg-gradient-to-br from-primary/10 to-accent/10 border-2 border-primary shadow-xl scale-105 z-10' : 'bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10'}`}>
+                        {plan.highlight && <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-gradient-to-r from-primary to-accent text-white px-4 py-1 rounded-full text-xs font-bold shadow-lg flex items-center gap-1"><Sparkles size={12}/> {t('mostPopular')}</div>}
+                        <h3 className="text-2xl font-bold text-gray-800 dark:text-white mb-2">{plan.name}</h3>
+                        <div className="flex items-baseline gap-1 mb-6"><span className="text-4xl font-bold text-gray-900 dark:text-white">${plan.price}</span><span className="text-gray-500">{plan.period}</span></div>
+                        <Button onClick={plan.action} disabled={plan.active || processing} variant={plan.highlight ? 'primary' : 'outline'} className="w-full py-4 text-lg">{processing && plan.highlight ? <Loader2 className="animate-spin mr-2"/> : null}{plan.active ? 'Active' : plan.buttonText}</Button>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+// --- Recorder View ---
+export const RecorderView = ({ user }: { user: UserProfile | null }) => {
+    const { t } = useAppContext();
+    const [isRecording, setIsRecording] = useState(false);
+    const [isTranscribing, setIsTranscribing] = useState(false);
+    const [records, setRecords] = useState<SoundRecord[]>([]);
+    const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+    const chunksRef = useRef<Blob[]>([]);
+
+    useEffect(() => {
+        if (!user || !db) {
+            const saved = localStorage.getItem('yt_sound_records');
+            if (saved) setRecords(JSON.parse(saved));
+            return;
+        }
+        const q = query(collection(db, "users", user.id, "records"), orderBy("timestamp", "desc"));
+        return onSnapshot(q, (snapshot) => {
+            setRecords(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SoundRecord)));
+        });
+    }, [user]);
+
+    const saveRecord = async (text: string) => {
+        if (!user || !db) {
+            const updated = [{ id: crypto.randomUUID(), timestamp: Date.now(), text }, ...records];
+            setRecords(updated);
+            localStorage.setItem('yt_sound_records', JSON.stringify(updated));
+            return;
+        }
+        await addDoc(collection(db, "users", user.id, "records"), { text, timestamp: Date.now() });
+    };
+
+    const deleteRecord = async (id: string) => {
+        if (!user || !db) {
+            const updated = records.filter(r => r.id !== id);
+            setRecords(updated);
+            localStorage.setItem('yt_sound_records', JSON.stringify(updated));
+            return;
+        }
+        await deleteDoc(doc(db, "users", user.id, "records", id));
+    };
+
+    const startRecording = async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorderRef.current = new MediaRecorder(stream);
+            chunksRef.current = [];
+            mediaRecorderRef.current.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+            mediaRecorderRef.current.onstop = async () => {
+                setIsTranscribing(true);
+                const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+                try {
+                    const base64Audio = await blobToBase64(blob);
+                    const response = await ai.models.generateContent({
+                        model: 'gemini-3-flash-preview',
+                        contents: { parts: [{ inlineData: { mimeType: 'audio/webm', data: base64Audio } }, { text: "Transcribe this audio exactly." }] }
+                    });
+                    if (response.text) saveRecord(response.text);
+                } catch (error) { console.error(error); alert("Transcription failed."); } finally { setIsTranscribing(false); stream.getTracks().forEach(t => t.stop()); }
+            };
+            mediaRecorderRef.current.start();
+            setIsRecording(true);
+        } catch (err) { alert("Microphone access required."); }
+    };
+
+    return (
+        <div className="p-6 max-w-5xl mx-auto space-y-6">
+             <div className="flex items-center gap-3 mb-8"><div className="p-3 bg-red-500/10 rounded-xl text-red-500"><Mic size={32} /></div><div><h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white">{t('recorder')}</h1></div></div>
+             <Card className="flex flex-col items-center justify-center py-12 gap-6 bg-gradient-to-br from-gray-50 to-gray-100 dark:from-white/5 dark:to-white/10">
+                 {isTranscribing ? <div className="animate-pulse text-primary"><Loader2 size={64} className="animate-spin mb-4"/><p className="text-xl font-bold">{t('transcribing')}</p></div> : <><div className={`w-32 h-32 rounded-full flex items-center justify-center transition-all ${isRecording ? 'bg-red-500 shadow-xl scale-110' : 'bg-gray-200 dark:bg-gray-700'}`}>{isRecording ? <Mic size={48} className="text-white animate-pulse"/> : <MicOff size={48} className="text-gray-400"/>}</div><Button onClick={isRecording ? () => { if (mediaRecorderRef.current) { mediaRecorderRef.current.stop(); setIsRecording(false); } } : startRecording} variant={isRecording ? "accent" : "primary"} className="w-48 !py-3">{isRecording ? t('stopRecording') : t('startRecording')}</Button></>}
+             </Card>
+             <div className="grid gap-4"><h2 className="text-xl font-bold flex items-center gap-2"><Radio size={20}/> {t('recent')}</h2>{records.map(record => <Card key={record.id} className="!p-4 flex gap-4"><div className="p-3 bg-primary/10 rounded-lg text-primary h-fit"><FileText size={20} /></div><div className="flex-grow"><div className="text-xs text-gray-400 mb-1">{new Date(record.timestamp).toLocaleString()}</div><p className="text-sm">{record.text}</p></div><button onClick={() => deleteRecord(record.id)} className="text-gray-400 hover:text-red-500"><Trash2 size={16}/></button></Card>)}</div>
+        </div>
+    );
+};
+
+// --- History View ---
+export const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: SummaryData) => void, user: UserProfile | null }) => {
+    const { t } = useAppContext();
+    const [history, setHistory] = useState<SummaryData[]>([]);
+
+    useEffect(() => {
+        if (!user || !db) {
+            const saved = localStorage.getItem('yt_summary_history');
+            if (saved) setHistory(JSON.parse(saved).sort((a: any, b: any) => b.timestamp - a.timestamp));
+            return;
+        }
+        const q = query(collection(db, "users", user.id, "history"), orderBy("timestamp", "desc"));
+        return onSnapshot(q, (snapshot) => { setHistory(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SummaryData))); });
+    }, [user]);
+
+    const handleDelete = async (item: SummaryData) => {
+        if (!user || !db) {
+            const newHistory = history.filter(h => h.timestamp !== item.timestamp);
+            setHistory(newHistory);
+            localStorage.setItem('yt_summary_history', JSON.stringify(newHistory));
+            return;
+        }
+        if (item.id) await deleteDoc(doc(db, "users", user.id, "history", item.id));
+    };
+
+    return (
+        <div className="p-6 max-w-7xl mx-auto space-y-6">
+            <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white flex items-center gap-2"><History className="text-primary"/> {t('history')}</h1>
+            {history.length === 0 ? <div className="text-center py-20 text-gray-500"><History size={64} className="mx-auto mb-4 opacity-50"/><p>{t('historyEmpty')}</p></div> : <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">{history.map((item) => <Card key={item.id || item.timestamp} className="flex flex-col h-full"><div className="aspect-video bg-gray-100 dark:bg-black/50 rounded-lg mb-4 overflow-hidden relative"><img src={`https://img.youtube.com/vi/${item.metadata.videoId}/hqdefault.jpg`} className="w-full h-full object-cover opacity-80"/><div className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded">{item.metadata.length}</div></div><h3 className="font-bold mb-1 line-clamp-2">{item.metadata.title}</h3><p className="text-xs text-gray-500 mb-4">{new Date(item.timestamp).toLocaleDateString()}</p><div className="mt-auto flex gap-2"><Button onClick={() => onLoadSummary(item)} className="flex-1 !py-1.5 !text-xs">{t('load')}</Button><Button variant="ghost" onClick={() => handleDelete(item)} className="!p-2 text-red-500 hover:bg-red-50"><Trash2 size={16}/></Button></div></Card>)}</div>}
+        </div>
+    );
+};
+
+// --- Api Settings View ---
+export const ApiSettingsView = () => {
+    const { t } = useAppContext();
+    const [token, setToken] = useState('');
+    useEffect(() => { const saved = localStorage.getItem('yt_transcript_api_token'); if (saved) setToken(saved); }, []);
+    const handleSave = () => { localStorage.setItem('yt_transcript_api_token', token); alert('Token Saved!'); };
+    return (
+        <div className="p-6 max-w-3xl mx-auto space-y-6">
+            <h1 className="text-3xl font-display font-bold flex items-center gap-2"><Key className="text-accent"/> {t('apiSettings')}</h1>
+            <Card><div className="mb-4"><label className="block text-sm font-bold mb-2">YouTube Transcript API Token</label><input type="password" value={token} onChange={(e) => setToken(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-3" /></div><Button onClick={handleSave}>{t('saveHistory')}</Button></Card>
+        </div>
+    );
+};
+
+// --- Bulk Extract View ---
+export const BulkExtractView = () => {
+    const { t } = useAppContext();
+    const [activeTab, setActiveTab] = useState<'playlist' | 'channel'>('playlist');
+    return (
+        <div className="p-6 max-w-5xl mx-auto space-y-6">
+            <h1 className="text-3xl font-display font-bold flex items-center gap-2"><Layers className="text-primary"/> {t('bulkExtract')}</h1>
+            <div className="flex gap-4 mb-6 border-b border-gray-200 dark:border-white/10"><button onClick={() => setActiveTab('playlist')} className={`pb-3 px-1 ${activeTab === 'playlist' ? 'border-b-2 border-primary text-primary font-bold' : 'text-gray-500'}`}>Extract From Playlist</button></div>
+            <Card className="text-center py-12"><Layers size={64} className="mx-auto mb-4 text-gray-300"/><h3 className="text-xl font-bold mb-2">Coming Soon</h3><Button className="mt-6 mx-auto" disabled>Extract (Coming Soon)</Button></Card>
+        </div>
+    );
+};
+
+// --- Translator View ---
+export const TranslatorView = () => {
+  const { t } = useAppContext();
+  const [sourceText, setSourceText] = useState('');
+  const [targetLang, setTargetLang] = useState('English');
+  const [output, setOutput] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleTranslate = async () => {
+    if (!sourceText.trim()) return;
+    setLoading(true);
+    setOutput('');
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-3-flash-preview',
+        contents: `Translate to ${targetLang}. Output JSON: { "translation": "text" }. Source: "${sourceText}"`,
+        config: { responseMimeType: 'application/json' }
+      });
+      setOutput(JSON.parse(response.text || '{}').translation);
+    } catch (e) { setOutput("Translation failed."); } finally { setLoading(false); }
+  };
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto space-y-6">
+       <div className="flex items-center gap-3 mb-8"><div className="p-3 bg-accent/20 rounded-xl text-accent"><Globe size={32} /></div><div><h1 className="text-3xl font-display font-bold">{t('translateTitle')}</h1></div></div>
+       <div className="grid md:grid-cols-2 gap-6">
+          <Card className="flex flex-col h-[500px]"><textarea className="flex-grow w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-4 resize-none" placeholder={t('pasteUrl')} value={sourceText} onChange={(e) => setSourceText(e.target.value)} /></Card>
+          <Card className="flex flex-col h-[500px]"><div className="flex justify-between mb-2"><select value={targetLang} onChange={(e) => setTargetLang(e.target.value)} className="bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded px-3 py-1">{LANGUAGES_LIST.map(l => <option key={l} value={l}>{l}</option>)}</select></div><div className="flex-grow w-full bg-primary/5 border border-primary/10 rounded-lg p-4 overflow-y-auto">{loading ? <div className="flex items-center justify-center animate-pulse"><Languages className="mr-2"/> {t('translating')}</div> : output}</div><div className="mt-4 flex justify-end gap-2"><Button onClick={() => navigator.clipboard.writeText(output)} variant="ghost"><Copy size={16} /></Button><Button onClick={handleTranslate} disabled={loading}>{t('translateAction')} <ArrowRightLeft size={16} className="ml-2"/></Button></div></Card>
+       </div>
+    </div>
+  );
+};
+
+// --- Admin View ---
+export const AdminView = ({ user }: { user: UserProfile }) => {
+  const { t } = useAppContext();
+  const stats = [{ label: t('totalUsers'), value: '1,245', icon: Users, color: 'text-blue-500', bg: 'bg-blue-500/10' }, { label: t('totalSummaries'), value: '45.2K', icon: FileText, color: 'text-purple-500', bg: 'bg-purple-500/10' }];
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+       <div className="flex flex-col md:flex-row justify-between gap-4"><div><h1 className="text-3xl font-display font-bold">{t('adminDashboard')}</h1></div></div>
+       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">{stats.map((stat, idx) => <Card key={idx} className="flex items-center gap-4 !p-4"><div className={`p-3 rounded-lg ${stat.bg} ${stat.color}`}><stat.icon size={24} /></div><div><div className="text-2xl font-bold font-display">{stat.value}</div><div className="text-xs text-gray-500">{stat.label}</div></div></Card>)}</div>
+       <div className="grid lg:grid-cols-3 gap-6"><Card className="lg:col-span-2 !p-0"><div className="p-4 border-b flex justify-between"><h3 className="font-bold flex items-center gap-2"><Users size={18}/> {t('recentUsers')}</h3></div><div className="p-4">User Table Placeholder</div></Card><div className="flex flex-col gap-6"><Card><h3 className="font-bold mb-4">{t('quickActions')}</h3><Button variant="outline" className="w-full !justify-start mb-2"><PlusCircle size={16} className="mr-2"/> {t('createUser')}</Button><Button variant="outline" className="w-full !justify-start"><Database size={16} className="mr-2"/> {t('backupData')}</Button></Card></div></div>
+    </div>
+  );
+};

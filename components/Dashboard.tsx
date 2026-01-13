@@ -1,0 +1,230 @@
+import React, { useState } from 'react';
+import { Loader2, Sparkles, Globe, MessageSquare, Send } from 'lucide-react';
+import { getYouTubeID, fetchTranscriptFromApi, ai, db } from '../services';
+import { Button, Card, TTSPlayer, VideoPlayerWindow } from './Shared';
+import { useAppContext } from '../context';
+import { SummaryData, ChatMessage } from '../types';
+import { doc, getDoc, addDoc, collection, updateDoc, increment } from "firebase/firestore";
+
+export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
+    const { t } = useAppContext();
+    const [url, setUrl] = useState(initialUrl || '');
+    const [loading, setLoading] = useState(false);
+    const [data, setData] = useState<SummaryData | null>(initialData || null);
+    const [activeTab, setActiveTab] = useState('short');
+    const [chatInput, setChatInput] = useState('');
+    const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
+    
+    const handleExtract = async () => {
+         const videoId = getYouTubeID(url);
+         if(!videoId) return alert("Invalid URL");
+         
+         // --- CREDIT CHECK LOGIC ---
+         if (user && db) {
+            const userRef = doc(db, "users", user.id);
+            const userSnap = await getDoc(userRef);
+            if (userSnap.exists()) {
+                const userData = userSnap.data();
+                if (userData.credits <= 0) {
+                    alert(t('noCredits') + "\n" + t('upgradeForCredits'));
+                    setView('subscription');
+                    return;
+                }
+            }
+         }
+
+         setLoading(true);
+         
+         try {
+            const token = localStorage.getItem('yt_transcript_api_token') || '';
+            let transcriptText = '';
+            
+            if (token) {
+               const res = await fetchTranscriptFromApi(videoId, token);
+               if (res) transcriptText = res;
+            }
+
+            const prompt = `
+              Analyze the following YouTube video content for video ID ${videoId}.
+              
+              If the transcript is provided below, use it. 
+              If the transcript is empty or insufficient, search the web to find details, summary, and context about this video.
+              
+              Transcript:
+              "${transcriptText.substring(0, 30000)}"
+
+              Provide a JSON response with:
+              - summary: { short, detailed, explanation, bullets (array), chapters }
+              - metadata: { title, channel, views, publishDate, length, videoId: "${videoId}" }
+            `;
+            
+            const response = await ai.models.generateContent({
+                model: 'gemini-3-flash-preview',
+                contents: prompt,
+                config: { 
+                    responseMimeType: 'application/json',
+                    tools: [{ googleSearch: {} }] 
+                }
+            });
+            
+            const result = JSON.parse(response.text || '{}');
+            
+            // Extract grounding metadata if available
+            const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+            const sources = groundingChunks
+                .map((chunk: any) => chunk.web ? { uri: chunk.web.uri, title: chunk.web.title } : null)
+                .filter((source: any) => source);
+
+            const summaryData: SummaryData = {
+                metadata: result.metadata,
+                summary: result.summary,
+                transcript: transcriptText || "Transcript not available directly. Summary generated via AI search.",
+                timestamp: Date.now(),
+                sources: sources
+            };
+            setData(summaryData);
+            
+            // --- DEDUCT CREDIT & SAVE HISTORY ---
+            if (user && db) {
+                try {
+                    await addDoc(collection(db, "users", user.id, "history"), summaryData);
+                    const userRef = doc(db, "users", user.id);
+                    await updateDoc(userRef, {
+                        credits: increment(-1),
+                        totalRequests: increment(1)
+                    });
+                } catch (e) {
+                    console.error("Failed to update credits/history", e);
+                }
+            } else {
+                // Fallback local storage
+                const history = JSON.parse(localStorage.getItem('yt_summary_history') || '[]');
+                history.push(summaryData);
+                localStorage.setItem('yt_summary_history', JSON.stringify(history));
+            }
+
+         } catch (e) {
+             console.error(e);
+             alert("Failed to extract/summarize. Please check the URL or try again.");
+         } finally {
+             setLoading(false);
+         }
+    };
+
+    const handleChat = async () => {
+        if (!chatInput.trim()) return;
+        const newMsg: ChatMessage = { role: 'user', text: chatInput };
+        setChatHistory([...chatHistory, newMsg]);
+        setChatInput('');
+        
+        try {
+            const context = data ? JSON.stringify(data.summary) : "No context loaded.";
+            const response = await ai.models.generateContent({
+                model: 'gemini-3-flash-preview',
+                contents: `Context: ${context}\n\nUser Question: ${newMsg.text}`
+            });
+            
+            setChatHistory(prev => [...prev, { role: 'model', text: response.text || "No response." }]);
+        } catch (e) {
+            console.error(e);
+        }
+    };
+
+    return (
+        <div className="p-6 max-w-7xl mx-auto space-y-6">
+            <div className="flex gap-4">
+                <input 
+                  value={url} 
+                  onChange={(e) => setUrl(e.target.value)} 
+                  placeholder={t('pasteUrl')}
+                  className="flex-grow bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg px-4 focus:outline-none focus:border-primary text-gray-800 dark:text-white"
+                />
+                <Button onClick={handleExtract} disabled={loading}>
+                    {loading ? <Loader2 className="animate-spin"/> : <Sparkles size={18} className="mr-2"/>}
+                    {t('extractSummarize')}
+                </Button>
+            </div>
+
+            {data && (
+                <div className="grid lg:grid-cols-3 gap-6">
+                    <div className="lg:col-span-2 space-y-6">
+                        <VideoPlayerWindow videoId={data.metadata.videoId} title={data.metadata.title} />
+                        
+                        <Card>
+                            <div className="flex gap-4 border-b border-gray-200 dark:border-white/10 mb-4 overflow-x-auto">
+                                {['short', 'detailed', 'bullets', 'chapters', 'transcript'].map(tKey => (
+                                    <button 
+                                        key={tKey}
+                                        onClick={() => setActiveTab(tKey)}
+                                        className={`pb-3 px-2 capitalize font-bold whitespace-nowrap ${activeTab === tKey ? 'text-primary border-b-2 border-primary' : 'text-gray-500'}`}
+                                    >
+                                        {t(tKey as any)}
+                                    </button>
+                                ))}
+                            </div>
+                            
+                            {(activeTab === 'short' || activeTab === 'detailed') && data.summary[activeTab as keyof typeof data.summary] && (
+                                <TTSPlayer text={data.summary[activeTab as keyof typeof data.summary] as string} />
+                            )}
+
+                            <div className="prose dark:prose-invert max-w-none text-gray-800 dark:text-gray-200">
+                                {activeTab === 'bullets' && Array.isArray(data.summary.bullets) ? (
+                                    <ul>{data.summary.bullets.map((b: any, i: number) => <li key={i}>{b}</li>)}</ul>
+                                ) : (
+                                    // @ts-ignore
+                                    <p className="whitespace-pre-wrap">{activeTab === 'transcript' ? data.transcript : data.summary[activeTab]}</p>
+                                )}
+                            </div>
+                        </Card>
+                        
+                        {data.sources && data.sources.length > 0 && (
+                            <Card>
+                                <h3 className="font-bold text-gray-800 dark:text-white mb-2 flex items-center gap-2">
+                                    <Globe size={16} className="text-primary"/> {t('sources')}
+                                </h3>
+                                <div className="space-y-1">
+                                    {data.sources.map((source, idx) => (
+                                        <a 
+                                            key={idx} 
+                                            href={source.uri} 
+                                            target="_blank" 
+                                            rel="noopener noreferrer" 
+                                            className="block text-sm text-blue-500 hover:underline truncate"
+                                        >
+                                            {source.title || source.uri}
+                                        </a>
+                                    ))}
+                                </div>
+                            </Card>
+                        )}
+                    </div>
+                    
+                    <div className="space-y-6">
+                        <Card className="h-[600px] flex flex-col">
+                            <h3 className="font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
+                                <MessageSquare size={18} className="text-primary"/> {t('chat')}
+                            </h3>
+                            <div className="flex-grow overflow-y-auto space-y-4 mb-4 pr-2">
+                                {chatHistory.map((msg, i) => (
+                                    <div key={i} className={`p-3 rounded-lg text-sm ${msg.role === 'user' ? 'bg-primary/10 text-primary ml-8' : 'bg-gray-100 dark:bg-white/5 text-gray-800 dark:text-gray-200 mr-8'}`}>
+                                        {msg.text}
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="flex gap-2">
+                                <input 
+                                    value={chatInput}
+                                    onChange={(e) => setChatInput(e.target.value)}
+                                    onKeyDown={(e) => e.key === 'Enter' && handleChat()}
+                                    placeholder={t('askQuestion')}
+                                    className="flex-grow bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm focus:outline-none"
+                                />
+                                <Button onClick={handleChat} variant="ghost" className="!p-2"><Send size={18}/></Button>
+                            </div>
+                        </Card>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
