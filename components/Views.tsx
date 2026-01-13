@@ -62,14 +62,20 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
             await new Promise(resolve => setTimeout(resolve, 1500));
             const planName = priceId === 'price_unlimited_id' ? 'Unlimited' : 'Pro';
             const creditsToAdd = priceId === 'price_unlimited_id' ? 999999 : 1000;
+            const isLocalUser = user?.id?.startsWith('local-');
 
-            if (db) {
+            if (db && !isLocalUser) {
                await updateDoc(doc(db, "users", user.id), {
                    plan: planName,
                    credits: creditsToAdd
                });
                setUser({ ...user, plan: planName, credits: creditsToAdd });
                alert(`Successfully upgraded to ${planName}!`);
+               setView('dashboard');
+            } else {
+                // Local simulation
+               setUser({ ...user, plan: planName, credits: creditsToAdd });
+               alert(`Successfully upgraded to ${planName}! (Local Mode)`);
                setView('dashboard');
             }
         } catch (error) {
@@ -114,7 +120,8 @@ export const RecorderView = ({ user }: { user: UserProfile | null }) => {
     const chunksRef = useRef<Blob[]>([]);
 
     useEffect(() => {
-        if (!user || !db) {
+        const isLocalUser = user?.id?.startsWith('local-');
+        if (!user || !db || isLocalUser) {
             const saved = localStorage.getItem('yt_sound_records');
             if (saved) setRecords(JSON.parse(saved));
             return;
@@ -126,7 +133,8 @@ export const RecorderView = ({ user }: { user: UserProfile | null }) => {
     }, [user]);
 
     const saveRecord = async (text: string) => {
-        if (!user || !db) {
+        const isLocalUser = user?.id?.startsWith('local-');
+        if (!user || !db || isLocalUser) {
             const updated = [{ id: crypto.randomUUID(), timestamp: Date.now(), text }, ...records];
             setRecords(updated);
             localStorage.setItem('yt_sound_records', JSON.stringify(updated));
@@ -136,7 +144,8 @@ export const RecorderView = ({ user }: { user: UserProfile | null }) => {
     };
 
     const deleteRecord = async (id: string) => {
-        if (!user || !db) {
+        const isLocalUser = user?.id?.startsWith('local-');
+        if (!user || !db || isLocalUser) {
             const updated = records.filter(r => r.id !== id);
             setRecords(updated);
             localStorage.setItem('yt_sound_records', JSON.stringify(updated));
@@ -185,7 +194,8 @@ export const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: Sum
     const [history, setHistory] = useState<SummaryData[]>([]);
 
     useEffect(() => {
-        if (!user || !db) {
+        const isLocalUser = user?.id?.startsWith('local-');
+        if (!user || !db || isLocalUser) {
             const saved = localStorage.getItem('yt_summary_history');
             if (saved) setHistory(JSON.parse(saved).sort((a: any, b: any) => b.timestamp - a.timestamp));
             return;
@@ -195,7 +205,8 @@ export const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: Sum
     }, [user]);
 
     const handleDelete = async (item: SummaryData) => {
-        if (!user || !db) {
+        const isLocalUser = user?.id?.startsWith('local-');
+        if (!user || !db || isLocalUser) {
             const newHistory = history.filter(h => h.timestamp !== item.timestamp);
             setHistory(newHistory);
             localStorage.setItem('yt_summary_history', JSON.stringify(newHistory));
@@ -440,8 +451,10 @@ export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
                 timestamp: Date.now()
             };
 
+            const isLocalUser = user?.id?.startsWith('local-');
+
             // Save & Deduct
-            if (user && db) {
+            if (user && db && !isLocalUser) {
                  await addDoc(collection(db, "users", user.id, "history"), summaryData);
                  const userRef = doc(db, "users", user.id);
                  await updateDoc(userRef, { credits: increment(-1), totalRequests: increment(1) });
@@ -449,6 +462,7 @@ export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
                  const history = JSON.parse(localStorage.getItem('yt_summary_history') || '[]');
                  history.push(summaryData);
                  localStorage.setItem('yt_summary_history', JSON.stringify(history));
+                 user.credits = Math.max(0, user.credits - 1);
             }
 
             setQueue(prev => {

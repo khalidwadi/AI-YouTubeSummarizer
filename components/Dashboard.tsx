@@ -20,8 +20,10 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
          const videoId = getYouTubeID(url);
          if(!videoId) return alert("Invalid URL");
          
+         const isLocalUser = user?.id?.startsWith('local-');
+
          // --- CREDIT CHECK LOGIC ---
-         if (user && db) {
+         if (user && db && !isLocalUser) {
             const userRef = doc(db, "users", user.id);
             const userSnap = await getDoc(userRef);
             if (userSnap.exists()) {
@@ -86,7 +88,7 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
             setData(summaryData);
             
             // --- DEDUCT CREDIT & SAVE HISTORY ---
-            if (user && db) {
+            if (user && db && !isLocalUser) {
                 try {
                     await addDoc(collection(db, "users", user.id, "history"), summaryData);
                     const userRef = doc(db, "users", user.id);
@@ -102,6 +104,8 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
                 const history = JSON.parse(localStorage.getItem('yt_summary_history') || '[]');
                 history.push(summaryData);
                 localStorage.setItem('yt_summary_history', JSON.stringify(history));
+                // Update local user credits (in memory/context only as we don't persist reduced credits to localstorage deeply here for simplicity, or we could)
+                user.credits = Math.max(0, user.credits - 1);
             }
 
          } catch (e) {
