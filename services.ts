@@ -10,6 +10,7 @@ import {
   updateProfile
 } from "firebase/auth";
 import * as Firestore from "firebase/firestore";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { GoogleGenAI } from "@google/genai";
 
 const { getFirestore } = Firestore as any;
@@ -37,7 +38,7 @@ const firebaseConfig = {
   appId: storedConfig.appId || process.env.FIREBASE_APP_ID || "1:1015966779492:web:579650b28c83824673b771"
 };
 
-let app, auth, db, analytics;
+let app, auth, db, analytics, storage;
 
 // Check if we are using a placeholder project ID (which would be invalid). 
 // The provided config 'ai-summarizer-ab249' is valid, so this check passes.
@@ -48,6 +49,7 @@ if (!isPlaceholderProject) {
         app = initializeApp(firebaseConfig);
         auth = getAuth(app);
         db = getFirestore(app);
+        storage = getStorage(app);
         
         // Safely initialize analytics only if supported
         isSupported().then((supported) => {
@@ -82,6 +84,10 @@ export {
   auth, 
   db, 
   analytics,
+  storage,
+  ref,
+  uploadBytes,
+  getDownloadURL,
   signInWithPopup,
   GoogleAuthProvider,
   signInWithEmailAndPassword,

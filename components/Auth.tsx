@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, Lock, User, ArrowRight, AlertCircle, Chrome, ArrowLeft, UserCircle, ShieldAlert } from 'lucide-react';
+import { Mail, Lock, User, ArrowRight, AlertCircle, Chrome, ArrowLeft, UserCircle, ShieldAlert, Camera, Upload } from 'lucide-react';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -7,16 +7,22 @@ import {
   GoogleAuthProvider,
   updateProfile
 } from "firebase/auth";
-import { auth } from '../services';
+import { auth, storage, ref, uploadBytes, getDownloadURL } from '../services';
 import { Button, Card } from './Shared';
 import { useAppContext } from '../context';
 
 export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void, onLocalLogin: (email: string, name: string) => void }) => {
   const { t } = useAppContext();
   const [isLogin, setIsLogin] = useState(true);
+  
+  // Form State
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [repeatPassword, setRepeatPassword] = useState('');
   const [name, setName] = useState('');
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -32,20 +38,23 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
   const handleAuthError = (err: any) => {
       console.error("Auth Error:", err);
       let msg = err.message;
-      if (err.code === 'auth/email-already-in-use') msg = 'Email is already registered.';
-      if (err.code === 'auth/invalid-email') msg = 'Invalid email address.';
-      if (err.code === 'auth/weak-password') msg = 'Password must be at least 6 characters.';
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') msg = 'Invalid email or password.';
       
-      if (err.code === 'auth/unauthorized-domain') {
-          // Fallback logic handled in caller, but if it reaches here:
-          msg = "Domain not authorized. Please use Guest Mode or update Firebase Console.";
+      // Request: Specific error messages
+      if (
+          err.code === 'auth/invalid-credential' || 
+          err.code === 'auth/user-not-found' || 
+          err.code === 'auth/wrong-password' ||
+          err.code === 'auth/invalid-email'
+      ) {
+          msg = 'Password or Email Incorrect';
       }
-      if (err.code === 'auth/operation-not-allowed') {
-          msg = "Email/Password provider is not enabled in Firebase Console.";
+      
+      if (err.code === 'auth/email-already-in-use') {
+          msg = 'User already exists. Sign in?';
       }
-      if (err.code === 'auth/popup-closed-by-user') {
-          msg = "Sign in popup was closed.";
+      
+      if (err.code === 'auth/weak-password') {
+          msg = 'Password must be at least 6 characters.';
       }
 
       setError(msg);
@@ -75,13 +84,26 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
     }
   };
 
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (e.target.files && e.target.files[0]) {
+          const file = e.target.files[0];
+          setPhoto(file);
+          setPhotoPreview(URL.createObjectURL(file));
+      }
+  };
+
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) return setError("Please fill in all fields");
-    if (!isLogin && !name) return setError("Please enter your name");
+    setError('');
+
+    if (isLogin) {
+        if (!email || !password) return setError("Please fill in all fields");
+    } else {
+        if (!email || !password || !repeatPassword || !name) return setError("Please fill in all fields");
+        if (password !== repeatPassword) return setError("Passwords do not match");
+    }
 
     setLoading(true);
-    setError('');
 
     // If Firebase Auth is not available, we use Local Auth fallback
     if (!auth) {
@@ -95,8 +117,27 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
         await signInWithEmailAndPassword(auth, email, password);
       } else {
         const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-        if (userCredential.user) {
-            await updateProfile(userCredential.user, { displayName: name });
+        const user = userCredential.user;
+        
+        let photoURL = '';
+        
+        // Upload Photo if exists
+        if (photo && storage && user) {
+            try {
+                const storageRef = ref(storage, `profile_photos/${user.uid}`);
+                await uploadBytes(storageRef, photo);
+                photoURL = await getDownloadURL(storageRef);
+            } catch (uploadErr) {
+                console.error("Photo upload failed", uploadErr);
+                // Continue registration even if photo fails
+            }
+        }
+
+        if (user) {
+            await updateProfile(user, { 
+                displayName: name,
+                photoURL: photoURL || undefined
+            });
         }
       }
       setView('dashboard');
@@ -117,7 +158,7 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
         </Button>
 
         <Card className="!p-8 shadow-xl border-t-4 border-primary">
-          <div className="text-center mb-8">
+          <div className="text-center mb-6">
             <h1 className="text-3xl font-display font-bold text-gray-800 dark:text-white mb-2">
               {isLogin ? 'Welcome Back' : 'Create Account'}
             </h1>
@@ -130,31 +171,63 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
             <div className="mb-6 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg flex flex-col gap-2 text-red-600 dark:text-red-400 text-sm">
               <div className="flex items-start gap-3">
                  <AlertCircle size={18} className="shrink-0 mt-0.5" />
-                 <span>{error}</span>
+                 <div className="flex-grow">
+                     <span>{error}</span>
+                     {error === 'User already exists. Sign in?' && (
+                         <button 
+                            onClick={() => { setIsLogin(true); setError(''); }}
+                            className="block mt-1 font-bold underline hover:text-red-800 dark:hover:text-red-300"
+                         >
+                             Click here to Sign In
+                         </button>
+                     )}
+                 </div>
               </div>
-              {(error.includes("authorized") || error.includes("configured") || error.includes("provider")) && (
-                  <button 
-                    onClick={handleGuestLogin}
-                    className="text-left underline font-bold hover:text-red-700 dark:hover:text-red-300 mt-1"
-                  >
-                    Ignore and continue as Guest &rarr;
-                  </button>
-              )}
             </div>
           )}
 
           <form onSubmit={handleEmailAuth} className="space-y-4">
+            
+            {/* Sign Up Fields */}
             {!isLogin && (
-              <div className="relative group">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary transition-colors" size={18} />
-                <input
-                  type="text"
-                  placeholder="Full Name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 pl-10 pr-4 outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all text-gray-800 dark:text-white placeholder:text-gray-400"
-                />
-              </div>
+              <>
+                 {/* Photo Upload */}
+                 <div className="flex justify-center mb-6">
+                     <div className="relative group cursor-pointer">
+                         <input 
+                             type="file" 
+                             accept="image/*" 
+                             onChange={handlePhotoChange} 
+                             className="hidden" 
+                             id="photo-upload"
+                         />
+                         <label htmlFor="photo-upload" className="block relative w-24 h-24 rounded-full overflow-hidden border-2 border-dashed border-gray-300 dark:border-white/20 hover:border-primary transition-colors cursor-pointer bg-gray-50 dark:bg-white/5">
+                             {photoPreview ? (
+                                 <img src={photoPreview} alt="Preview" className="w-full h-full object-cover" />
+                             ) : (
+                                 <div className="w-full h-full flex flex-col items-center justify-center text-gray-400">
+                                     <Camera size={24} className="mb-1"/>
+                                     <span className="text-[10px]">Upload</span>
+                                 </div>
+                             )}
+                             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                 <Upload size={20} />
+                             </div>
+                         </label>
+                     </div>
+                 </div>
+
+                <div className="relative group">
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary transition-colors" size={18} />
+                    <input
+                    type="text"
+                    placeholder="Full Name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 pl-10 pr-4 outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all text-gray-800 dark:text-white placeholder:text-gray-400"
+                    />
+                </div>
+              </>
             )}
             
             <div className="relative group">
@@ -179,15 +252,28 @@ export const AuthView = ({ setView, onLocalLogin }: { setView: (v: any) => void,
               />
             </div>
 
+            {!isLogin && (
+                <div className="relative group">
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary transition-colors" size={18} />
+                    <input
+                        type="password"
+                        placeholder="Repeat Password"
+                        value={repeatPassword}
+                        onChange={(e) => setRepeatPassword(e.target.value)}
+                        className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg py-3 pl-10 pr-4 outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all text-gray-800 dark:text-white placeholder:text-gray-400"
+                    />
+                </div>
+            )}
+
             <Button 
                 type="submit" 
-                className="w-full !py-3 mt-2" 
+                className="w-full !py-3 mt-4" 
                 disabled={loading}
             >
               {loading ? (
                   <span className="flex items-center gap-2">Processing...</span>
               ) : (
-                  <span className="flex items-center gap-2">{isLogin ? 'Sign In' : 'Sign Up'} <ArrowRight size={18} /></span>
+                  <span className="flex items-center gap-2">{isLogin ? 'Sign In' : 'Create Account'} <ArrowRight size={18} /></span>
               )}
             </Button>
           </form>
