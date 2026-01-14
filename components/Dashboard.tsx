@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Loader2, Sparkles, Globe, MessageSquare, Send, AlertTriangle, Info } from 'lucide-react';
+import { Loader2, Sparkles, Globe, MessageSquare, Send, AlertTriangle, Info, Search } from 'lucide-react';
 import { getYouTubeID, fetchTranscriptFromApi, ai, db, handleGeminiError } from '../services';
 import { Button, Card, TTSPlayer, VideoPlayerWindow } from './Shared';
 import { useAppContext } from '../context';
@@ -16,6 +16,7 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
     const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [globalBanner, setGlobalBanner] = useState<string | null>(null);
+    const [transcriptSearch, setTranscriptSearch] = useState('');
     
     // Fetch Global Announcement
     useEffect(() => {
@@ -58,6 +59,7 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
          setLoading(true);
          setError(null);
          setData(null); // Clear previous data
+         setTranscriptSearch(''); // Reset search
          
          try {
             const token = localStorage.getItem('yt_transcript_api_token') || '';
@@ -214,6 +216,20 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
                                 ))}
                             </div>
                             
+                            {/* Transcript Search Bar */}
+                            {activeTab === 'transcript' && (
+                                <div className="mb-4 relative animate-in fade-in slide-in-from-top-2">
+                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                                    <input 
+                                        type="text" 
+                                        placeholder={t('searchPlaceholder') || "Search in transcript..."}
+                                        value={transcriptSearch}
+                                        onChange={(e) => setTranscriptSearch(e.target.value)}
+                                        className="w-full bg-gray-50 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg pl-10 pr-4 py-2 text-sm focus:outline-none focus:border-primary transition-colors"
+                                    />
+                                </div>
+                            )}
+                            
                             {(activeTab === 'short' || activeTab === 'detailed') && data.summary[activeTab as keyof typeof data.summary] && (
                                 <TTSPlayer text={data.summary[activeTab as keyof typeof data.summary] as string} />
                             )}
@@ -221,9 +237,22 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
                             <div className="prose dark:prose-invert max-w-none text-gray-800 dark:text-gray-200">
                                 {activeTab === 'bullets' && Array.isArray(data.summary.bullets) ? (
                                     <ul>{data.summary.bullets.map((b: any, i: number) => <li key={i}>{b}</li>)}</ul>
+                                ) : activeTab === 'transcript' ? (
+                                     <div className="whitespace-pre-wrap font-mono text-sm leading-relaxed max-h-[600px] overflow-y-auto">
+                                        {transcriptSearch ? (
+                                            (() => {
+                                                const parts = data.transcript.split(new RegExp(`(${transcriptSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+                                                return parts.map((part: string, i: number) => 
+                                                    part.toLowerCase() === transcriptSearch.toLowerCase() ? 
+                                                    <span key={i} className="bg-yellow-200 dark:bg-yellow-500/30 text-black dark:text-white font-bold rounded px-0.5">{part}</span> : 
+                                                    part
+                                                );
+                                            })()
+                                        ) : data.transcript}
+                                     </div>
                                 ) : (
                                     // @ts-ignore
-                                    <p className="whitespace-pre-wrap">{activeTab === 'transcript' ? data.transcript : data.summary[activeTab]}</p>
+                                    <p className="whitespace-pre-wrap">{data.summary[activeTab]}</p>
                                 )}
                             </div>
                         </Card>
