@@ -46,6 +46,10 @@ export const TextToSpeechView = ({ user }: { user: UserProfile | null }) => {
         const q = query(collection(db, "users", user.id, "tts_history"), orderBy("timestamp", "desc"));
         const unsubscribe = onSnapshot(q, (snapshot) => {
             setHistory(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TTSData)));
+        }, (error) => {
+            console.warn("TTS history sync error (permissions):", error);
+            const saved = localStorage.getItem('tts_history');
+            if (saved) setHistory(JSON.parse(saved).sort((a: any, b: any) => b.timestamp - a.timestamp));
         });
         return () => unsubscribe();
     }, [user]);
@@ -69,7 +73,14 @@ export const TextToSpeechView = ({ user }: { user: UserProfile | null }) => {
         
         // Remove ID from object before sending to Firestore as doc ID is separate
         const { id, ...data } = newItem;
-        await addDoc(collection(db, "users", user.id, "tts_history"), data);
+        try {
+            await addDoc(collection(db, "users", user.id, "tts_history"), data);
+        } catch (e) {
+            // Fallback to local
+            const updated = [newItem, ...history];
+            setHistory(updated);
+            localStorage.setItem('tts_history', JSON.stringify(updated));
+        }
     };
 
     const deleteHistoryItem = async (itemId: string) => {
@@ -80,7 +91,12 @@ export const TextToSpeechView = ({ user }: { user: UserProfile | null }) => {
             localStorage.setItem('tts_history', JSON.stringify(updated));
             return;
         }
-        await deleteDoc(doc(db, "users", user.id, "tts_history", itemId));
+        try {
+            await deleteDoc(doc(db, "users", user.id, "tts_history", itemId));
+        } catch (e) {
+            const updated = history.filter(h => h.id !== itemId);
+            setHistory(updated);
+        }
     };
 
     const handleLoadHistory = (item: TTSData) => {
@@ -406,11 +422,20 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
             const isLocalUser = user?.id?.startsWith('local-');
 
             if (db && !isLocalUser) {
-               await updateDoc(doc(db, "users", user.id), {
-                   plan: planName,
-                   credits: creditsToAdd
-               });
-               setUser({ ...user, plan: planName, credits: creditsToAdd });
+               try {
+                   await updateDoc(doc(db, "users", user.id), {
+                       plan: planName,
+                       credits: creditsToAdd
+                   });
+                   setUser({ ...user, plan: planName, credits: creditsToAdd });
+               } catch (e) {
+                   // Fallback for permission errors in demo
+                   setUser({ ...user, plan: planName, credits: creditsToAdd });
+                   alert("Plan updated (Local session only due to permissions)");
+                   setSelectedPlan(null);
+                   setView('dashboard');
+                   return;
+               }
             } else {
                 // Local simulation
                setUser({ ...user, plan: planName, credits: creditsToAdd });
@@ -609,9 +634,14 @@ export const RecorderView = ({ user }: { user: UserProfile | null }) => {
             return;
         }
         const q = query(collection(db, "users", user.id, "records"), orderBy("timestamp", "desc"));
-        return onSnapshot(q, (snapshot) => {
+        const unsubscribe = onSnapshot(q, (snapshot) => {
             setRecords(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SoundRecord)));
+        }, (error) => {
+            console.warn("Recorder history sync error (permissions):", error);
+            const saved = localStorage.getItem('yt_sound_records');
+            if (saved) setRecords(JSON.parse(saved));
         });
+        return () => unsubscribe();
     }, [user]);
 
     const saveRecord = async (text: string) => {
@@ -622,7 +652,14 @@ export const RecorderView = ({ user }: { user: UserProfile | null }) => {
             localStorage.setItem('yt_sound_records', JSON.stringify(updated));
             return;
         }
-        await addDoc(collection(db, "users", user.id, "records"), { text, timestamp: Date.now() });
+        try {
+            await addDoc(collection(db, "users", user.id, "records"), { text, timestamp: Date.now() });
+        } catch (e) {
+            // Fallback
+            const updated = [{ id: crypto.randomUUID(), timestamp: Date.now(), text }, ...records];
+            setRecords(updated);
+            localStorage.setItem('yt_sound_records', JSON.stringify(updated));
+        }
     };
 
     const deleteRecord = async (id: string) => {
@@ -633,7 +670,12 @@ export const RecorderView = ({ user }: { user: UserProfile | null }) => {
             localStorage.setItem('yt_sound_records', JSON.stringify(updated));
             return;
         }
-        await deleteDoc(doc(db, "users", user.id, "records", id));
+        try {
+            await deleteDoc(doc(db, "users", user.id, "records", id));
+        } catch (e) {
+            const updated = records.filter(r => r.id !== id);
+            setRecords(updated);
+        }
     };
 
     const startRecording = async () => {
@@ -764,7 +806,14 @@ export const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: Sum
             return;
         }
         const q = query(collection(db, "users", user.id, "history"), orderBy("timestamp", "desc"));
-        return onSnapshot(q, (snapshot) => { setHistory(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SummaryData))); });
+        const unsubscribe = onSnapshot(q, (snapshot) => { 
+            setHistory(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SummaryData))); 
+        }, (error) => {
+            console.warn("History sync error (permissions):", error);
+            const saved = localStorage.getItem('yt_summary_history');
+            if (saved) setHistory(JSON.parse(saved).sort((a: any, b: any) => b.timestamp - a.timestamp));
+        });
+        return () => unsubscribe();
     }, [user]);
 
     const handleDelete = async (item: SummaryData) => {
@@ -775,7 +824,12 @@ export const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: Sum
             localStorage.setItem('yt_summary_history', JSON.stringify(newHistory));
             return;
         }
-        if (item.id) await deleteDoc(doc(db, "users", user.id, "history", item.id));
+        try {
+             if (item.id) await deleteDoc(doc(db, "users", user.id, "history", item.id));
+        } catch(e) {
+             const newHistory = history.filter(h => h.timestamp !== item.timestamp);
+             setHistory(newHistory);
+        }
     };
 
     return (

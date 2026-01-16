@@ -34,6 +34,7 @@ const AppContent = () => {
           const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
               if (firebaseUser) {
                   const userDocRef = doc(db, "users", firebaseUser.uid);
+                  // Added error callback to handle permission denied errors
                   const unsubUser = onSnapshot(userDocRef, async (docSnap: any) => {
                       if (docSnap.exists()) {
                           const userData = docSnap.data();
@@ -62,16 +63,34 @@ const AppContent = () => {
                               credits: 10,
                               totalRequests: 0
                           };
-                          await setDoc(userDocRef, {
-                              email: newUser.email,
-                              plan: newUser.plan,
-                              isAdmin: newUser.isAdmin,
-                              credits: newUser.credits,
-                              totalRequests: newUser.totalRequests,
-                              createdAt: serverTimestamp()
-                          });
+                          
+                          try {
+                              await setDoc(userDocRef, {
+                                  email: newUser.email,
+                                  plan: newUser.plan,
+                                  isAdmin: newUser.isAdmin,
+                                  credits: newUser.credits,
+                                  totalRequests: newUser.totalRequests,
+                                  createdAt: serverTimestamp()
+                              });
+                          } catch (e) {
+                              console.warn("Failed to create user doc (likely permissions):", e);
+                          }
                           setUser(newUser);
                       }
+                  }, (error) => {
+                      console.warn("Firestore read failed (permissions):", error);
+                      // Fallback for when we can't read the user doc due to security rules
+                      const isHardcodedAdmin = firebaseUser.email?.toLowerCase() === 'khalidwadi46@gmail.com';
+                      setUser({
+                          id: firebaseUser.uid,
+                          email: firebaseUser.email || '',
+                          plan: 'Free',
+                          isAdmin: isHardcodedAdmin,
+                          photoURL: firebaseUser.photoURL || undefined,
+                          credits: 10, // Fallback default
+                          totalRequests: 0
+                      });
                   });
                   
                   // Only redirect if verified
