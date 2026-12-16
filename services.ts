@@ -117,8 +117,11 @@ export {
 };
 
 // --- AI Client ---
-// Gemini key is supplied by each user via environment variables; never commit a real key.
-const aiApiKey = import.meta.env.VITE_GEMINI_API_KEY; if (!aiApiKey) console.warn('VITE_GEMINI_API_KEY is not set. Configure your own Gemini API key in .env.local (see .env.example).');
+// Gemini key is supplied by each user: a key saved in Settings
+// (localStorage 'gemini_api_key') takes priority, then the VITE_GEMINI_API_KEY
+// environment variable. Never commit a real key. Browser-stored keys are for
+// personal/local use only.
+const aiApiKey = localStorage.getItem('gemini_api_key') || import.meta.env.VITE_GEMINI_API_KEY; if (!aiApiKey) console.warn('No Gemini API key configured. Save your own key in Settings or set VITE_GEMINI_API_KEY in .env.local (see .env.example).');
 export const ai = new GoogleGenAI({ apiKey: aiApiKey || '' });
 
 // --- Helpers ---
