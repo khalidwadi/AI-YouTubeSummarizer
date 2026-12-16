@@ -117,9 +117,9 @@ export {
 };
 
 // --- AI Client ---
-// Using the provided Gemini API Key
-const aiApiKey = process.env.API_KEY || 'AIzaSyDNM8UMYdwiGtyeTqwb6n8avS_U6QlxQls';
-export const ai = new GoogleGenAI({ apiKey: aiApiKey });
+// Gemini key is supplied by each user via environment variables; never commit a real key.
+const aiApiKey = import.meta.env.VITE_GEMINI_API_KEY; if (!aiApiKey) console.warn('VITE_GEMINI_API_KEY is not set. Configure your own Gemini API key in .env.local (see .env.example).');
+export const ai = new GoogleGenAI({ apiKey: aiApiKey || '' });
 
 // --- Helpers ---
 
@@ -225,8 +225,8 @@ export const fetchTranscriptFromApi = async (videoId: string, token: string) => 
 };
 
 export const fetchChannelVideos = async (channelId: string) => {
-    // Default key provided in instructions
-    const apiKey = localStorage.getItem('rapid_api_key') || '3d8dfb760dmshf80f1231c107ebap1be408jsn00b588de3cd9'; 
+    // RapidAPI key is supplied by each user via Settings or environment variables; never commit a real key.
+    const apiKey = localStorage.getItem('rapid_api_key') || import.meta.env.VITE_RAPIDAPI_KEY; if (!apiKey) throw new Error('RapidAPI key is not configured. Set VITE_RAPIDAPI_KEY in .env.local (see .env.example) or save your own key in Settings.'); 
     
     try {
         const response = await fetch('https://youtube138.p.rapidapi.com/channel/videos/', {
