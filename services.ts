@@ -28,21 +28,21 @@ const getStoredFirebaseConfig = () => {
 const storedConfig = getStoredFirebaseConfig();
 
 // --- Firebase Configuration ---
-// Priority: 1. Local Storage (User Settings) 2. Env Vars 3. Hardcoded Defaults (User Provided)
+// Priority: 1. Local Storage (User Settings) 2. VITE_FIREBASE_* env vars. No embedded defaults; guest mode when unset.
 const firebaseConfig = {
-  apiKey: storedConfig.apiKey || process.env.FIREBASE_API_KEY || 'AIzaSyA3pk3eIgK_PR5aeKGhuZs59R373NOs6Mg',
-  authDomain: storedConfig.authDomain || process.env.FIREBASE_AUTH_DOMAIN || "ai-summarizer-ab249.firebaseapp.com",
-  projectId: storedConfig.projectId || process.env.FIREBASE_PROJECT_ID || "ai-summarizer-ab249",
-  storageBucket: storedConfig.storageBucket || process.env.FIREBASE_STORAGE_BUCKET || "ai-summarizer-ab249.firebasestorage.app",
-  messagingSenderId: storedConfig.messagingSenderId || process.env.FIREBASE_MESSAGING_SENDER_ID || "1015966779492",
-  appId: storedConfig.appId || process.env.FIREBASE_APP_ID || "1:1015966779492:web:579650b28c83824673b771"
+  apiKey: storedConfig.apiKey || import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: storedConfig.authDomain || import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: storedConfig.projectId || import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: storedConfig.storageBucket || import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: storedConfig.messagingSenderId || import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: storedConfig.appId || import.meta.env.VITE_FIREBASE_APP_ID
 };
 
 let app, auth, db, analytics, storage;
 
 // Check if we are using a placeholder project ID (which would be invalid). 
 // The provided config 'ai-summarizer-ab249' is valid, so this check passes.
-const isPlaceholderProject = firebaseConfig.projectId === "ai-youtube-summarizer";
+const isPlaceholderProject = !firebaseConfig.apiKey || !firebaseConfig.projectId || firebaseConfig.projectId === "ai-youtube-summarizer";
 
 if (!isPlaceholderProject) {
     try {
