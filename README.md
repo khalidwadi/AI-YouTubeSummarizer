@@ -38,6 +38,14 @@ Prerequisites: Node.js
    | --- | --- |
    | `VITE_GEMINI_API_KEY` | Your Google Gemini API key (from Google AI Studio) |
    | `VITE_RAPIDAPI_KEY` | Your RapidAPI key for the YouTube138 API (or save it in the app Settings instead) |
+   | `VITE_FIREBASE_API_KEY` | Firebase web config: API key (optional, see below) |
+   | `VITE_FIREBASE_AUTH_DOMAIN` | Firebase web config: auth domain |
+   | `VITE_FIREBASE_PROJECT_ID` | Firebase web config: project ID |
+   | `VITE_FIREBASE_STORAGE_BUCKET` | Firebase web config: storage bucket |
+   | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase web config: messaging sender ID |
+   | `VITE_FIREBASE_APP_ID` | Firebase web config: app ID |
+
+   Firebase variables are optional: you can instead save a custom Firebase config in the app Settings, and without either the app runs in guest mode without Firebase Auth/Firestore.
 
 3. Run the app:
 
@@ -53,9 +61,9 @@ Prerequisites: Node.js
 
 ## Security notes
 
-- You must supply your own API keys. Never commit real keys to this repository; `.env*` files are git-ignored except `.env.example`, which contains placeholders only.
+- You must supply your own API keys. Never commit real keys to this repository; `.env*` files are git-ignored except `.env.example`, which contains placeholders only. No API keys or Firebase config values are hardcoded in the source.
 - `VITE_` variables are embedded in the client bundle at build time, so any key used in a public deployment is visible to visitors. For a public deployment, prefer a server-side proxy that keeps keys on the server, or let each user enter their own key in Settings.
-- Firebase: the web config in `services.ts` identifies the Firebase project. Before deploying publicly, configure Firebase API key restrictions (HTTP referrer / API restrictions in Google Cloud Console) and strict Firestore and Storage security rules so users can only access their own data.
+- Firebase: the `VITE_FIREBASE_*` values identify your Firebase project. Before deploying publicly, configure Firebase API key restrictions (HTTP referrer / API restrictions in Google Cloud Console) and strict Firestore and Storage security rules so users can only access their own data.
 
 ## License
 
