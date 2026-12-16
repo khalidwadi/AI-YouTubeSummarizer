@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
-import { Cpu, Sparkles, CheckCircle, User, Shield, Zap, FileText, Download, Globe, FileJson, Mic, Volume2, Languages, Copy, Layers } from 'lucide-react';
+import { Cpu, Sparkles, CheckCircle, Shield, Zap, FileText, Download, Globe, FileJson, Mic, Volume2, Languages, Copy, Layers } from 'lucide-react';
 
 import { auth, db } from './services';
 import { AppContext } from './context';
@@ -38,27 +38,23 @@ const AppContent = () => {
                   const unsubUser = onSnapshot(userDocRef, async (docSnap: any) => {
                       if (docSnap.exists()) {
                           const userData = docSnap.data();
-                          // Hardcoded admin check for specific user (Case Insensitive)
-                          const isHardcodedAdmin = firebaseUser.email?.toLowerCase() === 'khalidwadi46@gmail.com';
                           
                           setUser({
                               id: firebaseUser.uid,
                               email: firebaseUser.email || '',
                               plan: userData.plan || 'Free',
-                              isAdmin: userData.isAdmin || isHardcodedAdmin,
+                              isAdmin: userData.isAdmin === true,
                               photoURL: firebaseUser.photoURL || undefined,
                               credits: userData.credits ?? 10,
                               totalRequests: userData.totalRequests ?? 0
                           });
                       } else {
-                          // Hardcoded admin check for specific user on creation
-                          const isHardcodedAdmin = firebaseUser.email?.toLowerCase() === 'khalidwadi46@gmail.com';
-                          
+
                           const newUser: UserProfile = {
                               id: firebaseUser.uid,
                               email: firebaseUser.email || '',
                               plan: 'Free',
-                              isAdmin: isHardcodedAdmin,
+                              isAdmin: false,
                               photoURL: firebaseUser.photoURL || undefined,
                               credits: 10,
                               totalRequests: 0
@@ -80,13 +76,13 @@ const AppContent = () => {
                       }
                   }, (error) => {
                       console.warn("Firestore read failed (permissions):", error);
-                      // Fallback for when we can't read the user doc due to security rules
-                      const isHardcodedAdmin = firebaseUser.email?.toLowerCase() === 'khalidwadi46@gmail.com';
+                      // Fallback for when we can't read the user doc due to security rules.
+                      // Admin status is never inferred from an email address.
                       setUser({
                           id: firebaseUser.uid,
                           email: firebaseUser.email || '',
                           plan: 'Free',
-                          isAdmin: isHardcodedAdmin,
+                          isAdmin: false,
                           photoURL: firebaseUser.photoURL || undefined,
                           credits: 10, // Fallback default
                           totalRequests: 0
@@ -100,9 +96,28 @@ const AppContent = () => {
                   
                   return () => unsubUser();
               } else {
-                  // Check if we have a local session before clearing
+                  // Restore a local/guest session if present. Local sessions are
+                  // always Free, non-admin, and capped at 10 credits, even if an
+                  // older stored session claims otherwise.
                   const localUser = localStorage.getItem('local_user_session');
-                  if (!localUser) setUser(null);
+                  if (localUser) {
+                      try {
+                          const parsedUser = JSON.parse(localUser);
+                          setUser({
+                              ...parsedUser,
+                              plan: 'Free',
+                              isAdmin: false,
+                              credits: typeof parsedUser.credits === 'number'
+                                  ? Math.min(Math.max(parsedUser.credits, 0), 10)
+                                  : 10
+                          });
+                      } catch (e) {
+                          localStorage.removeItem('local_user_session');
+                          setUser(null);
+                      }
+                  } else {
+                      setUser(null);
+                  }
               }
           });
           return () => unsubscribe();
@@ -112,7 +127,14 @@ const AppContent = () => {
           if (savedUser) {
               try {
                   const parsedUser = JSON.parse(savedUser);
-                  setUser(parsedUser);
+                  setUser({
+                      ...parsedUser,
+                      plan: 'Free',
+                      isAdmin: false,
+                      credits: typeof parsedUser.credits === 'number'
+                          ? Math.min(Math.max(parsedUser.credits, 0), 10)
+                          : 10
+                  });
                   if (view === 'landing' || view === 'auth') setView('dashboard');
               } catch (e) {
                   console.error("Failed to parse local user", e);
@@ -141,9 +163,9 @@ const AppContent = () => {
       const newUser: UserProfile = {
           id: 'local-' + Date.now(),
           email: email,
-          plan: 'Pro', // Default to Pro for local experience
-          isAdmin: email.toLowerCase() === 'khalidwadi46@gmail.com', // Admin in local mode too if email matches
-          credits: 100,
+          plan: 'Free',
+          isAdmin: false,
+          credits: 10,
           totalRequests: 0,
           photoURL: undefined
       };
@@ -244,7 +266,7 @@ const AppContent = () => {
         <h1 className="text-5xl md:text-7xl font-display font-bold leading-tight mb-8 animate-float text-gray-900 dark:text-white">Turn YouTube Videos into <br/><span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent">Transcripts Instantly</span></h1>
         <p className="text-xl text-gray-500 dark:text-gray-300 font-light max-w-2xl mb-12 leading-relaxed">Easily convert a YouTube video to transcript, copy and download the generated YouTube transcript in one click.</p>
         <div className="w-full max-w-xl mx-auto mb-12 relative group"><div className="absolute -inset-1 bg-gradient-to-r from-primary to-accent rounded-xl blur opacity-25 group-hover:opacity-50 transition duration-1000"></div><div className="relative bg-white dark:bg-gray-900 rounded-xl p-2 flex shadow-xl"><input type="text" placeholder={t('pasteUrl')} className="flex-grow bg-transparent border-none focus:ring-0 text-gray-800 dark:text-white px-4 py-3 outline-none" value={inputUrl} onChange={(e) => setInputUrl(e.target.value)} /><Button onClick={() => navigateToDashboardWithUrl(inputUrl)} className="!py-3 !rounded-lg whitespace-nowrap">{t('extractSummarize')}</Button></div></div>
-        <div className="flex flex-wrap justify-center gap-8 text-sm text-gray-500 dark:text-gray-400 font-mono mb-16"><div className="flex items-center gap-2"><CheckCircle className="text-green-500" size={16}/> Scamadviser Verified</div><div className="flex items-center gap-2"><User className="text-blue-500" size={16}/> Trusted by 1.7M+ users</div><div className="flex items-center gap-2"><Shield className="text-primary" size={16}/> SSL Encrypted</div></div>
+        <div className="flex flex-wrap justify-center gap-8 text-sm text-gray-500 dark:text-gray-400 font-mono mb-16"><div className="flex items-center gap-2"><CheckCircle className="text-green-500" size={16}/> Summaries from video transcripts</div><div className="flex items-center gap-2"><Globe className="text-blue-500" size={16}/> Arabic / English interface</div><div className="flex items-center gap-2"><Shield className="text-primary" size={16}/> Bring your own API keys</div></div>
         <div className="w-full max-w-4xl mx-auto mt-16 perspective-1000">{previewVideoId ? <VideoPlayerWindow videoId={previewVideoId} title={t('previewVideo')} /> : <WindowVideoPreview />}</div>
       </div>
       <div className="py-20 bg-gray-50 dark:bg-white/5">
@@ -283,8 +305,8 @@ const AppContent = () => {
           {view === 'bulk' && <BulkExtractView user={user} />}
           {view === 'api_settings' && <ApiSettingsView />}
           {view === 'translator' && <TranslatorView />}
-          {view === 'admin' && user && <AdminView user={user} />}
-          {view === 'subscription' && <SubscriptionView user={user} setUser={setUser} setView={setView} />}
+          {view === 'admin' && (user?.isAdmin ? <AdminView user={user} /> : <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} setView={setView} />)}
+          {view === 'subscription' && <SubscriptionView user={user} />}
        </main>
     </div>
   );

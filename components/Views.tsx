@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  User, Crown, Shield, CheckCircle, CreditCard, Lock, Mic, Radio, FileText, 
+  User, Crown, Shield, CheckCircle, Mic, Radio, FileText, 
   Trash2, Loader2, MicOff, History, Key, Layers, Globe, Languages, ArrowRightLeft, Copy,
   Users, Activity, PlusCircle, Database, AlertTriangle, Sparkles, Flame, PlayCircle, ExternalLink,
   Download, Share2, Check, X, Calendar, Volume2, StopCircle, Play, RotateCcw, Clock,
@@ -348,18 +348,12 @@ export const TextToSpeechView = ({ user }: { user: UserProfile | null }) => {
 };
 
 // --- Subscription View ---
-export const SubscriptionView = ({ user, setUser, setView }: any) => {
+// Plan comparison only. Paid plans are not yet available and there is no
+// checkout: no payment form exists until a real payment provider is
+// integrated server-side. Nothing here grants a plan or credits.
+export const SubscriptionView = ({ user }: any) => {
     const { t } = useAppContext();
     const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
-    const [selectedPlan, setSelectedPlan] = useState<any>(null);
-    const [paymentMethod, setPaymentMethod] = useState<'card' | 'paypal'>('card');
-    const [processing, setProcessing] = useState(false);
-
-    // Form State
-    const [cardName, setCardName] = useState('');
-    const [cardNumber, setCardNumber] = useState('');
-    const [expiry, setExpiry] = useState('');
-    const [cvc, setCvc] = useState('');
 
     const plans = [
         {
@@ -370,9 +364,9 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
             period: '/day',
             features: [t('freeFeatures').split(',')[0], t('freeFeatures').split(',')[1], t('freeFeatures').split(',')[2]],
             active: user?.plan === 'Free',
+            highlight: false,
             icon: User,
-            buttonText: 'Current Plan',
-            action: () => {}
+            buttonText: 'Current Plan'
         },
         {
             id: 'pro',
@@ -384,8 +378,7 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
             active: user?.plan === 'Pro',
             highlight: true,
             icon: Crown,
-            buttonText: 'Upgrade to Pro',
-            action: () => initiateCheckout('Pro', 1000)
+            buttonText: 'Not yet available'
         },
         {
             id: 'unlimited',
@@ -395,74 +388,27 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
             period: billingCycle === 'monthly' ? '/mo' : '/yr',
             features: ['Unlimited Credits', 'Fair usage policy', '24/7 Support', 'Early access to features', 'Commercial License'],
             active: user?.plan === 'Unlimited',
+            highlight: false,
             icon: Shield,
-            buttonText: 'Get Unlimited',
-            action: () => initiateCheckout('Unlimited', 999999)
+            buttonText: 'Not yet available'
         }
     ];
-
-    const initiateCheckout = (planName: string, credits: number | string) => {
-        if (!user) return alert("Please login first.");
-        const plan = plans.find(p => p.name === planName);
-        setSelectedPlan({ ...plan, targetCredits: credits, targetName: planName });
-    };
-
-    const handlePayment = async () => {
-        if (paymentMethod === 'card') {
-            if (!cardNumber || !expiry || !cvc || !cardName) return alert("Please fill in all card details.");
-        }
-
-        setProcessing(true);
-        try {
-            // Simulate API call
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            
-            const planName = selectedPlan.targetName;
-            const creditsToAdd = selectedPlan.targetCredits;
-            const isLocalUser = user?.id?.startsWith('local-');
-
-            if (db && !isLocalUser) {
-               try {
-                   await updateDoc(doc(db, "users", user.id), {
-                       plan: planName,
-                       credits: creditsToAdd
-                   });
-                   setUser({ ...user, plan: planName, credits: creditsToAdd });
-               } catch (e) {
-                   // Fallback for permission errors in demo
-                   setUser({ ...user, plan: planName, credits: creditsToAdd });
-                   alert("Plan updated (Local session only due to permissions)");
-                   setSelectedPlan(null);
-                   setView('dashboard');
-                   return;
-               }
-            } else {
-                // Local simulation
-               setUser({ ...user, plan: planName, credits: creditsToAdd });
-            }
-            
-            setSelectedPlan(null);
-            alert(`Success! You are now on the ${planName} plan.`);
-            setView('dashboard');
-
-        } catch (error) {
-            console.error("Payment failed", error);
-            alert("Payment failed. Please try again.");
-        } finally {
-            setProcessing(false);
-        }
-    };
 
     return (
         <div className="p-6 max-w-6xl mx-auto space-y-8 relative">
             <div className="text-center mb-12">
                 <h1 className="text-4xl font-display font-bold text-gray-800 dark:text-white mb-4">{t('choosePlan')}</h1>
-                <p className="text-gray-500 dark:text-gray-400 max-w-lg mx-auto mb-8">Unlock the full power of AI summarization with our Pro plan. Start with a 7-day free trial.</p>
+                <p className="text-gray-500 dark:text-gray-400 max-w-lg mx-auto mb-8">Compare the current Free plan with the planned paid tiers below.</p>
                 <div className="inline-flex bg-gray-100 dark:bg-white/5 p-1 rounded-xl relative">
                     <button onClick={() => setBillingCycle('monthly')} className={`px-6 py-2 rounded-lg text-sm font-bold transition-all ${billingCycle === 'monthly' ? 'bg-white dark:bg-white/10 text-primary shadow-sm' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}>{t('billingMonthly')}</button>
                     <button onClick={() => setBillingCycle('yearly')} className={`px-6 py-2 rounded-lg text-sm font-bold transition-all ${billingCycle === 'yearly' ? 'bg-white dark:bg-white/10 text-primary shadow-sm' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}>{t('billingYearly')}</button>
                     {billingCycle === 'yearly' && <div className="absolute -right-20 top-1/2 -translate-y-1/2 bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">{t('save20')}</div>}
                 </div>
+            </div>
+
+            <div className="max-w-3xl mx-auto bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-xl p-4 flex gap-3 text-sm text-amber-800 dark:text-amber-300">
+                <AlertTriangle size={20} className="shrink-0"/>
+                <p>Paid plans are not yet available. Checkout is disabled until a real payment provider is integrated, so no payment is collected and no plan can be purchased in the app today. Everyone currently uses the Free plan with their own API keys.</p>
             </div>
 
             <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto">
@@ -476,7 +422,7 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
                             <h3 className="text-2xl font-bold text-gray-800 dark:text-white mb-2">{plan.name}</h3>
                             <div className="flex items-baseline gap-1"><span className="text-4xl font-bold text-gray-900 dark:text-white">${plan.price}</span><span className="text-gray-500">{plan.period}</span></div>
                         </div>
-                        
+
                         <ul className="space-y-3 mb-8 flex-grow">
                             {plan.features.map((f, i) => (
                                 <li key={i} className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300">
@@ -486,10 +432,9 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
                             ))}
                         </ul>
 
-                        <Button 
-                            onClick={plan.action} 
-                            disabled={plan.active} 
-                            variant={plan.highlight ? 'primary' : 'outline'} 
+                        <Button
+                            disabled={plan.active || plan.id !== 'free'}
+                            variant={plan.highlight ? 'primary' : 'outline'}
                             className="w-full py-3"
                         >
                             {plan.active ? 'Current Plan' : plan.buttonText}
@@ -497,121 +442,6 @@ export const SubscriptionView = ({ user, setUser, setView }: any) => {
                     </div>
                 ))}
             </div>
-
-            {/* Checkout Modal */}
-            {selectedPlan && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-                    <Card className="w-full max-w-2xl !p-0 overflow-hidden shadow-2xl relative">
-                        <button 
-                            onClick={() => setSelectedPlan(null)}
-                            className="absolute top-4 right-4 p-2 text-gray-400 hover:text-gray-800 dark:hover:text-white z-10"
-                        >
-                            <X size={20} />
-                        </button>
-
-                        <div className="grid md:grid-cols-2">
-                            {/* Left: Summary */}
-                            <div className="bg-gray-50 dark:bg-white/5 p-8 border-r border-gray-200 dark:border-white/5">
-                                <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
-                                    <Crown className="text-primary"/> Upgrade Summary
-                                </h3>
-                                <div className="space-y-4 mb-8">
-                                    <div className="flex justify-between items-center pb-4 border-b border-gray-200 dark:border-white/10">
-                                        <div>
-                                            <div className="font-bold text-lg">{selectedPlan.name} Plan</div>
-                                            <div className="text-xs text-gray-500">{billingCycle === 'monthly' ? 'Billed Monthly' : 'Billed Yearly'}</div>
-                                        </div>
-                                        <div className="font-bold text-xl">${selectedPlan.price}</div>
-                                    </div>
-                                    <div className="flex justify-between text-sm">
-                                        <span className="text-gray-500">Subtotal</span>
-                                        <span>${selectedPlan.price}</span>
-                                    </div>
-                                    <div className="flex justify-between text-sm">
-                                        <span className="text-gray-500">Tax (0%)</span>
-                                        <span>$0.00</span>
-                                    </div>
-                                    <div className="flex justify-between text-lg font-bold pt-4 border-t border-gray-200 dark:border-white/10">
-                                        <span>Total</span>
-                                        <span>${selectedPlan.price}</span>
-                                    </div>
-                                </div>
-                                <div className="bg-blue-50 dark:bg-blue-500/10 p-4 rounded-lg flex gap-3 text-sm text-blue-700 dark:text-blue-300">
-                                    <Shield size={20} className="shrink-0"/>
-                                    <p>{t('paymentSecure')}</p>
-                                </div>
-                            </div>
-
-                            {/* Right: Payment Form */}
-                            <div className="p-8">
-                                <h3 className="text-xl font-bold mb-6">Payment Method</h3>
-                                
-                                <div className="flex gap-4 mb-6">
-                                    <button 
-                                        onClick={() => setPaymentMethod('card')}
-                                        className={`flex-1 py-2 px-3 rounded-lg border flex items-center justify-center gap-2 text-sm transition-all ${paymentMethod === 'card' ? 'border-primary bg-primary/5 text-primary' : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5'}`}
-                                    >
-                                        <CreditCard size={16}/> Card
-                                    </button>
-                                    <button 
-                                        onClick={() => setPaymentMethod('paypal')}
-                                        className={`flex-1 py-2 px-3 rounded-lg border flex items-center justify-center gap-2 text-sm transition-all ${paymentMethod === 'paypal' ? 'border-blue-500 bg-blue-500/5 text-blue-500' : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5'}`}
-                                    >
-                                        <div className="font-bold italic">PayPal</div>
-                                    </button>
-                                </div>
-
-                                {paymentMethod === 'card' ? (
-                                    <div className="space-y-4 animate-in slide-in-from-right-4 duration-300">
-                                        <div className="space-y-1">
-                                            <label className="text-[10px] uppercase font-bold text-gray-500">Name on Card</label>
-                                            <input value={cardName} onChange={e => setCardName(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2.5 text-sm outline-none focus:border-primary" placeholder="John Doe"/>
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="text-[10px] uppercase font-bold text-gray-500">Card Number</label>
-                                            <div className="relative">
-                                                <input value={cardNumber} onChange={e => setCardNumber(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2.5 pl-10 text-sm outline-none focus:border-primary" placeholder="0000 0000 0000 0000"/>
-                                                <CreditCard size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"/>
-                                            </div>
-                                        </div>
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <div className="space-y-1">
-                                                <label className="text-[10px] uppercase font-bold text-gray-500">Expiry</label>
-                                                <input value={expiry} onChange={e => setExpiry(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2.5 text-sm outline-none focus:border-primary" placeholder="MM/YY"/>
-                                            </div>
-                                            <div className="space-y-1">
-                                                <label className="text-[10px] uppercase font-bold text-gray-500">CVC</label>
-                                                <div className="relative">
-                                                    <input value={cvc} onChange={e => setCvc(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2.5 text-sm outline-none focus:border-primary" placeholder="123"/>
-                                                    <Lock size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"/>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="h-48 flex flex-col items-center justify-center bg-gray-100 dark:bg-black/20 rounded-xl border border-gray-200 dark:border-white/10 animate-in slide-in-from-right-4 duration-300">
-                                        <p className="text-sm text-gray-500 mb-4 text-center px-4">You will be redirected to PayPal to complete your purchase securely.</p>
-                                        <button className="bg-[#0070BA] text-white px-6 py-2 rounded-full font-bold flex items-center gap-2 hover:bg-[#005ea6] transition-colors">
-                                            <span className="italic font-serif">Pay</span>Pal
-                                        </button>
-                                    </div>
-                                )}
-
-                                <Button 
-                                    onClick={handlePayment} 
-                                    disabled={processing} 
-                                    className="w-full mt-6 py-3"
-                                >
-                                    {processing ? <Loader2 className="animate-spin" /> : `${t('startTrial')} & Pay`}
-                                </Button>
-                                <p className="text-center text-[10px] text-gray-400 mt-3">
-                                    7 days free, then ${selectedPlan.price}/{billingCycle === 'monthly' ? 'mo' : 'yr'}. Cancel anytime.
-                                </p>
-                            </div>
-                        </div>
-                    </Card>
-                </div>
-            )}
         </div>
     );
 };
@@ -843,6 +673,7 @@ export const HistoryView = ({ onLoadSummary, user }: { onLoadSummary: (data: Sum
 // --- Api Settings View ---
 export const ApiSettingsView = () => {
     const { t } = useAppContext();
+    const [geminiKey, setGeminiKey] = useState('');
     const [token, setToken] = useState('');
     const [rapidKey, setRapidKey] = useState('');
     
@@ -854,8 +685,11 @@ export const ApiSettingsView = () => {
     const [fbMessagingSenderId, setFbMessagingSenderId] = useState('');
     const [fbAppId, setFbAppId] = useState('');
 
-    useEffect(() => { 
-        const savedToken = localStorage.getItem('yt_transcript_api_token'); 
+    useEffect(() => {
+        const savedGemini = localStorage.getItem('gemini_api_key');
+        if (savedGemini) setGeminiKey(savedGemini);
+
+        const savedToken = localStorage.getItem('yt_transcript_api_token');
         if (savedToken) setToken(savedToken); 
         
         const savedRapid = localStorage.getItem('rapid_api_key');
@@ -873,8 +707,29 @@ export const ApiSettingsView = () => {
         }
     }, []);
 
+    const handleSaveGeminiKey = () => {
+        if (geminiKey.trim()) {
+            localStorage.setItem('gemini_api_key', geminiKey.trim());
+            alert('Gemini API Key Saved! The app will now reload so the Gemini client picks up the new key.');
+        } else {
+            localStorage.removeItem('gemini_api_key');
+            alert('Saved Gemini API Key removed. The app will now reload.');
+        }
+        window.location.reload();
+    };
     const handleSaveToken = () => { localStorage.setItem('yt_transcript_api_token', token); alert('YouTube Token Saved!'); };
     const handleSaveRapidKey = () => { localStorage.setItem('rapid_api_key', rapidKey); alert('RapidAPI Key Saved!'); };
+
+    const handleClearSavedKeys = () => {
+        if (!confirm('Remove all API keys saved in this browser (Gemini, RapidAPI, and YouTube Transcript token)? The app will reload.')) return;
+        localStorage.removeItem('gemini_api_key');
+        localStorage.removeItem('rapid_api_key');
+        localStorage.removeItem('yt_transcript_api_token');
+        setGeminiKey('');
+        setRapidKey('');
+        setToken('');
+        window.location.reload();
+    };
 
     const handleSaveFirebase = () => {
         if (!fbApiKey || !fbProjectId) return alert("API Key and Project ID are required minimums.");
@@ -904,6 +759,15 @@ export const ApiSettingsView = () => {
                     <h3 className="font-bold mb-4 flex items-center gap-2"><Globe size={18} className="text-red-500"/> External API Tokens</h3>
                     
                     <div>
+                        <label className="block text-xs font-bold mb-2 uppercase text-gray-500">Gemini API Key</label>
+                        <div className="flex gap-2">
+                             <input type="password" value={geminiKey} onChange={(e) => setGeminiKey(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-sm" placeholder="Enter Gemini API key..." autoComplete="off" />
+                             <Button onClick={handleSaveGeminiKey} className="!py-1.5 !text-xs !px-4">Save</Button>
+                        </div>
+                        <p className="text-[11px] text-gray-500 mt-2">Your own Gemini key, stored only in this browser. Browser-stored keys are for personal/local use — anyone with access to this browser profile can read them. Saving reloads the app.</p>
+                    </div>
+
+                    <div>
                         <label className="block text-xs font-bold mb-2 uppercase text-gray-500">YouTube Transcript API Token</label>
                         <div className="flex gap-2">
                              <input type="password" value={token} onChange={(e) => setToken(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-sm" placeholder="Enter token..." />
@@ -917,6 +781,11 @@ export const ApiSettingsView = () => {
                             <input type="password" value={rapidKey} onChange={(e) => setRapidKey(e.target.value)} className="w-full bg-gray-100 dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg p-2 text-sm" placeholder="Enter RapidAPI key..." />
                             <Button onClick={handleSaveRapidKey} className="!py-1.5 !text-xs !px-4">Save</Button>
                         </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-gray-200 dark:border-white/10">
+                        <Button onClick={handleClearSavedKeys} variant="outline" className="w-full !py-2 border-red-500/20 text-red-500 hover:bg-red-500/10">Clear saved API keys</Button>
+                        <p className="text-[11px] text-gray-500 mt-2">Removes the Gemini, RapidAPI, and YouTube Transcript keys saved in this browser. Keys set via environment variables are not affected.</p>
                     </div>
                 </Card>
 

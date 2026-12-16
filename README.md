@@ -9,7 +9,7 @@ A web app that summarizes YouTube videos with Google Gemini: paste a video, fetc
 - Text-to-speech playback of summaries
 - Firebase Authentication and Firestore for accounts and saved summaries, with a guest mode
 - Bilingual interface (Arabic / English) with dashboard, sidebar, and settings views
-- Bring your own API keys: keys are read from environment variables or saved locally in your browser settings
+- Bring your own API keys: the Gemini, RapidAPI, and YouTube Transcript keys can be saved in the app Settings (stored only in your browser) or provided via environment variables
 
 ## Tech stack
 
@@ -36,7 +36,7 @@ Prerequisites: Node.js
 
    | Variable | Purpose |
    | --- | --- |
-   | `VITE_GEMINI_API_KEY` | Your Google Gemini API key (from Google AI Studio) |
+   | `VITE_GEMINI_API_KEY` | Your Google Gemini API key (from Google AI Studio), or save it in the app Settings instead |
    | `VITE_RAPIDAPI_KEY` | Your RapidAPI key for the YouTube138 API (or save it in the app Settings instead) |
    | `VITE_FIREBASE_API_KEY` | Firebase web config: API key (optional, see below) |
    | `VITE_FIREBASE_AUTH_DOMAIN` | Firebase web config: auth domain |
@@ -58,6 +58,13 @@ Prerequisites: Node.js
    ```bash
    npm run build
    ```
+
+## Limitations
+
+- Paid plans are not yet available: checkout is disabled until a real payment provider is integrated, so the Subscription view is a plan comparison only and no payment is collected. Everyone currently uses the Free plan.
+- Client-side bring-your-own-key: keys saved in Settings live in your browser's local storage, and `VITE_` keys are embedded in the built bundle. Both are suitable for personal/local use only; do not deploy publicly with your own keys embedded.
+- Firebase is optional (guest mode works without it), but before any public deployment with Firebase you must configure API key restrictions and strict Firestore/Storage security rules (see Security notes).
+- Summaries need a transcript: videos without captions, or whose transcript cannot be fetched, cannot be summarized.
 
 ## Security notes
 
