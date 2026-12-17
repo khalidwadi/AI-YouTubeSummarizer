@@ -4,6 +4,7 @@ import { getYouTubeID, fetchTranscriptFromApi, ai, db, handleGeminiError } from 
 import { Button, Card, TTSPlayer, VideoPlayerWindow } from './Shared';
 import { useAppContext } from '../context';
 import { SummaryData, ChatMessage } from '../types';
+import { validateSummaryResponse } from '../utils/summary';
 import { doc, getDoc, addDoc, collection, updateDoc, increment } from "firebase/firestore";
 
 export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
@@ -58,65 +59,69 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
 
          setLoading(true);
          setError(null);
-         setData(null); // Clear previous data
+         // Keep the previous result visible until a new one succeeds.
          setTranscriptSearch(''); // Reset search
-         
+
          try {
             const token = localStorage.getItem('yt_transcript_api_token') || '';
-            let transcriptText = '';
-            
-            if (token) {
-               const res = await fetchTranscriptFromApi(videoId, token);
-               if (res) transcriptText = res;
+
+            // Accuracy rule: without a real transcript we do not summarize.
+            // Asking the model to search/guess would invent video content
+            // and metadata. No credit is deducted on this path.
+            let transcriptText: string;
+            try {
+                transcriptText = await fetchTranscriptFromApi(videoId, token);
+            } catch (transcriptError: any) {
+                setError(`${t('transcriptUnavailable')} (${transcriptError?.message || transcriptError})`);
+                return;
             }
 
             const prompt = `
-              Analyze the following YouTube video content for video ID ${videoId}.
-              
-              If the transcript is provided below, use it. 
-              If the transcript is empty or insufficient, search the web to find details, summary, and context about this video.
-              
+              Summarize the following YouTube video transcript for video ID ${videoId}.
+              Use ONLY the transcript below. Do not invent facts, and do not
+              guess metadata that is not in the transcript: for any metadata
+              field you cannot determine from the transcript, use an empty string.
+
               Transcript:
               "${transcriptText.substring(0, 30000)}"
 
               Provide a JSON response with:
-              - summary: { short, detailed, explanation, bullets (array), chapters }
+              - summary: { short, detailed, explanation, bullets (array of strings), chapters }
               - metadata: { title, channel, views, publishDate, length, videoId: "${videoId}" }
             `;
-            
-            // Optimize: Only use Google Search if we don't have a transcript
-            const tools = !transcriptText ? [{ googleSearch: {} }] : [];
 
             const response = await ai.models.generateContent({
                 model: 'gemini-3-flash-preview',
                 contents: prompt,
-                config: { 
-                    responseMimeType: 'application/json',
-                    tools: tools
+                config: {
+                    responseMimeType: 'application/json'
                 }
             });
-            
+
             const responseText = response.text;
             if (!responseText) throw new Error("No response content from AI. It may have been blocked.");
 
-            const result = JSON.parse(responseText);
-            
-            if (!result.metadata || !result.summary) {
-                throw new Error("Incomplete data returned from AI.");
+            let parsed: any;
+            try {
+                parsed = JSON.parse(responseText);
+            } catch (e) {
+                throw new Error("AI returned unreadable data. Please try again.");
             }
-            
-            // Extract grounding metadata if available
+
+            // Extract grounding metadata if available (validated to https-only below)
             const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-            const sources = groundingChunks
+            parsed.sources = groundingChunks
                 .map((chunk: any) => chunk.web ? { uri: chunk.web.uri, title: chunk.web.title } : null)
                 .filter((source: any) => source);
 
+            const validated = validateSummaryResponse(parsed, videoId);
+
             const summaryData: SummaryData = {
-                metadata: result.metadata,
-                summary: result.summary,
-                transcript: transcriptText || "Transcript not available directly. Summary generated via AI search.",
+                metadata: validated.metadata,
+                summary: validated.summary,
+                transcript: transcriptText,
                 timestamp: Date.now(),
-                sources: sources
+                sources: validated.sources
             };
             setData(summaryData);
             
@@ -141,9 +146,11 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
                 user.credits = Math.max(0, user.credits - 1);
             }
 
-         } catch (e) {
-             const errorMsg = handleGeminiError(e);
-             setError(errorMsg);
+         } catch (e: any) {
+             const msg = e?.message || '';
+             setError(msg.startsWith('Invalid AI response') || msg.startsWith('AI returned')
+                 ? msg
+                 : handleGeminiError(e));
          } finally {
              setLoading(false);
          }
@@ -205,7 +212,7 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
                         
                         <Card>
                             <div className="flex gap-4 border-b border-gray-200 dark:border-white/10 mb-4 overflow-x-auto">
-                                {['short', 'detailed', 'bullets', 'chapters', 'transcript'].map(tKey => (
+                                {['short', 'detailed', 'explanation', 'bullets', 'chapters', 'transcript'].map(tKey => (
                                     <button 
                                         key={tKey}
                                         onClick={() => setActiveTab(tKey)}
@@ -230,7 +237,7 @@ export const Dashboard = ({ user, initialData, initialUrl, setView }: any) => {
                                 </div>
                             )}
                             
-                            {(activeTab === 'short' || activeTab === 'detailed') && data.summary[activeTab as keyof typeof data.summary] && (
+                            {(activeTab === 'short' || activeTab === 'detailed' || activeTab === 'explanation') && data.summary[activeTab as keyof typeof data.summary] && (
                                 <TTSPlayer text={data.summary[activeTab as keyof typeof data.summary] as string} />
                             )}
 

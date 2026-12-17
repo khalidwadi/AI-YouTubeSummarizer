@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
@@ -8,16 +8,25 @@ import { auth, db } from './services';
 import { AppContext } from './context';
 import { TRANSLATIONS } from './constants';
 import { UserProfile, SummaryData, Lang, Theme } from './types';
-import { Button, Card, WindowVideoPreview, VideoPlayerWindow } from './components/Shared';
+import { Button, Card, WindowVideoPreview, VideoPlayerWindow } from './components/ui';
 import { Sidebar } from './components/Sidebar';
 import { Footer } from './components/Footer';
-import { Dashboard } from './components/Dashboard';
-import { AuthView } from './components/Auth';
-import { 
-  SubscriptionView, RecorderView, HistoryView, ApiSettingsView, 
-  BulkExtractView, TranslatorView, TextToSpeechView, AdminView 
-} from './components/Views';
-import { getYouTubeID } from './services';
+// Heavy views are code-split and loaded on demand.
+const Dashboard = React.lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
+const AuthView = React.lazy(() => import('./components/Auth').then(m => ({ default: m.AuthView })));
+const SubscriptionView = React.lazy(() => import('./components/Views').then(m => ({ default: m.SubscriptionView })));
+const RecorderView = React.lazy(() => import('./components/Views').then(m => ({ default: m.RecorderView })));
+const HistoryView = React.lazy(() => import('./components/Views').then(m => ({ default: m.HistoryView })));
+const ApiSettingsView = React.lazy(() => import('./components/Views').then(m => ({ default: m.ApiSettingsView })));
+const BulkExtractView = React.lazy(() => import('./components/Views').then(m => ({ default: m.BulkExtractView })));
+const TranslatorView = React.lazy(() => import('./components/Views').then(m => ({ default: m.TranslatorView })));
+const TextToSpeechView = React.lazy(() => import('./components/Views').then(m => ({ default: m.TextToSpeechView })));
+const AdminView = React.lazy(() => import('./components/Views').then(m => ({ default: m.AdminView })));
+
+const ViewFallback = () => (
+  <div className="flex items-center justify-center p-12 text-gray-500">Loading…</div>
+);
+import { getYouTubeVideoId as getYouTubeID } from './utils/youtube';
 
 // --- App Content ---
 
@@ -292,12 +301,13 @@ const AppContent = () => {
   )};
 
   if (view === 'landing') return <LandingPage />;
-  if (view === 'auth') return <AuthView setView={setView} onLocalLogin={handleLocalLogin} />;
+  if (view === 'auth') return <Suspense fallback={<ViewFallback />}><AuthView setView={setView} onLocalLogin={handleLocalLogin} /></Suspense>;
 
   return (
     <div className={`flex h-screen bg-white dark:bg-dark transition-colors duration-300 overflow-hidden ${lang === 'ar' ? 'rtl' : 'ltr'}`}>
        <Sidebar currentView={view} setView={setView} user={user} setUser={setUser} onLogout={handleLogout} />
        <main className="flex-1 overflow-y-auto relative">
+          <Suspense fallback={<ViewFallback />}>
           {view === 'dashboard' && <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} setView={setView} />}
           {view === 'recorder' && <RecorderView user={user} />}
           {view === 'tts' && <TextToSpeechView user={user} />}
@@ -307,6 +317,7 @@ const AppContent = () => {
           {view === 'translator' && <TranslatorView />}
           {view === 'admin' && (user?.isAdmin ? <AdminView user={user} /> : <Dashboard user={user} initialData={loadedSummary} initialUrl={landingUrl} setView={setView} />)}
           {view === 'subscription' && <SubscriptionView user={user} />}
+          </Suspense>
        </main>
     </div>
   );

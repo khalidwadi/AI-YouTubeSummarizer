@@ -126,12 +126,8 @@ export const ai = new GoogleGenAI({ apiKey: aiApiKey || '' });
 
 // --- Helpers ---
 
-export const getYouTubeID = (url: string) => {
-    if (!url) return null;
-    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=|shorts\/)([^#&?]*).*/;
-    const match = url.match(regExp);
-    return (match && match[2].length === 11) ? match[2] : null;
-};
+// Strict parser lives in utils/youtube.ts; this alias keeps existing imports working.
+export { getYouTubeVideoId as getYouTubeID } from './utils/youtube';
 
 export const createWavBlob = (pcmData: Int16Array, sampleRate: number = 24000) => {
   const numChannels = 1;
@@ -203,9 +199,17 @@ export const pcmToAudioBuffer = (
   return buffer;
 };
 
-export const fetchTranscriptFromApi = async (videoId: string, token: string) => {
+// Fetches a transcript or throws a distinct, user-readable error.
+// Callers must NOT fall back to generating a summary without a transcript:
+// that would require the model to invent video content/metadata.
+export const fetchTranscriptFromApi = async (videoId: string, token: string): Promise<string> => {
+  if (!token) {
+    throw new Error('Transcript API token is missing. Add your YouTube Transcript API token in Settings.');
+  }
+
+  let response: Response;
   try {
-    const response = await fetch('https://api.youtubetranscript.com/api/transcripts', {
+    response = await fetch('https://api.youtubetranscript.com/api/transcripts', {
       method: 'POST',
       headers: {
         'Authorization': `Basic ${token}`,
@@ -213,18 +217,32 @@ export const fetchTranscriptFromApi = async (videoId: string, token: string) => 
       },
       body: JSON.stringify({ ids: [videoId] })
     });
-    
-    if (response.status === 429) {
-      throw new Error('Rate limit exceeded. Please wait.');
-    }
-    
-    if (!response.ok) return null;
-    const data = await response.json();
-    return data[videoId];
   } catch (e) {
-    console.error("External API Error", e);
-    return null;
+    throw new Error('Could not reach the transcript service (network error). Check your connection and try again.');
   }
+
+  if (response.status === 429) {
+    throw new Error('Transcript service rate limit exceeded (429). Please wait and try again.');
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(`Transcript service rejected the token (${response.status}). Check your YouTube Transcript API token in Settings.`);
+  }
+  if (!response.ok) {
+    throw new Error(`Transcript service error (${response.status}). Please try again later.`);
+  }
+
+  let data: any;
+  try {
+    data = await response.json();
+  } catch (e) {
+    throw new Error('Transcript service returned an unreadable response.');
+  }
+
+  const transcript = data?.[videoId];
+  if (typeof transcript !== 'string' || transcript.trim() === '') {
+    throw new Error('No transcript is available for this video (it may have no captions).');
+  }
+  return transcript;
 };
 
 export const fetchChannelVideos = async (channelId: string) => {
