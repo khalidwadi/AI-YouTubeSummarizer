@@ -13,6 +13,8 @@ import { Button, Card } from './Shared';
 import { useAppContext } from '../context';
 import { LANGUAGES_LIST, VOICE_OPTIONS } from '../constants';
 import { SummaryData, SoundRecord, UserProfile, TTSData } from '../types';
+import { validateSummaryResponse } from '../utils/summary';
+import { getYouTubeVideoId, isValidYouTubeVideoId } from '../utils/youtube';
 
 // --- Text To Speech View ---
 export const TextToSpeechView = ({ user }: { user: UserProfile | null }) => {
@@ -847,9 +849,13 @@ export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
     const [isProcessing, setIsProcessing] = useState(false);
 
     const extractVideoIds = (text: string) => {
-        const regExp = /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:[^\/\n\s]+\/\S+\/|(?:v|e(?:mbed)?)\/|\S*?[?&]v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})/g;
-        const matches = [...text.matchAll(regExp)];
-        return [...new Set(matches.map(m => m[1]))];
+        // Find URL-like tokens, then validate each with the strict parser
+        // (genuine YouTube hosts + 11-char ID only).
+        const tokens = text.match(/https?:\/\/[^\s"'<>]+/g) || [];
+        const ids = tokens
+            .map(token => getYouTubeVideoId(token.replace(/[),.;]+$/, '')))
+            .filter((id): id is string => id !== null);
+        return [...new Set(ids)];
     };
 
     const handleAnalyze = async () => {
@@ -889,36 +895,9 @@ export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
             }
         }
 
-        // 2. Experimental: Playlist AI Extraction
-        if (inputText.includes('list=')) {
-             try {
-                 const prompt = `Extract all individual video URLs from this playlist URL: "${inputText}". 
-                 Return ONLY a JSON array of strings, e.g. ["https://www.youtube.com/watch?v=...", ...]. 
-                 Do not include any other text.`;
-                 
-                 const response = await ai.models.generateContent({
-                     model: 'gemini-3-flash-preview',
-                     contents: prompt,
-                     config: { 
-                         responseMimeType: 'application/json',
-                         tools: [{googleSearch: {}}] 
-                     }
-                 });
-                 
-                 const urls = JSON.parse(response.text || '[]');
-                 if (Array.isArray(urls) && urls.length > 0) {
-                     const newQueue = urls.map((u: string) => {
-                         const id = getYouTubeID(u);
-                         return id ? { id, url: u, status: 'idle' as const } : null;
-                     }).filter(Boolean);
-                     setQueue(newQueue as any);
-                     setIsAnalyzing(false);
-                     return;
-                 }
-             } catch (e) {
-                 console.warn("AI Playlist extraction failed, falling back to regex", e);
-             }
-        }
+        // 2. Playlist URLs: we do not ask the AI to enumerate playlist
+        //    videos (it would invent URLs). Only explicit video URLs in
+        //    the pasted text are extracted by the regex below.
 
         // 3. Fallback to Regex
         const ids = extractVideoIds(inputText);
@@ -951,38 +930,47 @@ export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
         });
 
         try {
-            const token = localStorage.getItem('yt_transcript_api_token') || '';
-            let transcriptText = '';
-            
-            if (token) {
-               const res = await fetchTranscriptFromApi(item.id, token);
-               if (res) transcriptText = res;
+            if (!isValidYouTubeVideoId(item.id)) {
+                throw new Error('Invalid YouTube video ID.');
             }
+            const token = localStorage.getItem('yt_transcript_api_token') || '';
+
+            // Accuracy rule (same as Dashboard): no transcript, no summary.
+            // The item is marked failed with the reason; no credit deducted.
+            const transcriptText = await fetchTranscriptFromApi(item.id, token);
 
             const prompt = `
-              Analyze video ID ${item.id}.
+              Summarize the following YouTube video transcript for video ID ${item.id}.
+              Use ONLY the transcript below. Do not invent facts, and do not
+              guess metadata that is not in the transcript: for any metadata
+              field you cannot determine from the transcript, use an empty string.
               Transcript: "${transcriptText.substring(0, 15000)}"
-              If transcript is empty, use Google Search.
               Provide JSON:
-              - summary: { short, detailed, explanation, bullets (array), chapters }
+              - summary: { short, detailed, explanation, bullets (array of strings), chapters }
               - metadata: { title, channel, views, publishDate, length, videoId: "${item.id}" }
             `;
-            
+
             const response = await ai.models.generateContent({
                 model: 'gemini-3-flash-preview',
                 contents: prompt,
-                config: { 
-                    responseMimeType: 'application/json',
-                    tools: [{ googleSearch: {} }] 
+                config: {
+                    responseMimeType: 'application/json'
                 }
             });
-            
-            const result = JSON.parse(response.text || '{}');
+
+            let parsed: any;
+            try {
+                parsed = JSON.parse(response.text || '{}');
+            } catch (e) {
+                throw new Error('AI returned unreadable data. Please try again.');
+            }
+            const validated = validateSummaryResponse(parsed, item.id);
             const summaryData: SummaryData = {
-                metadata: result.metadata,
-                summary: result.summary,
-                transcript: transcriptText || "Generated via AI.",
-                timestamp: Date.now()
+                metadata: validated.metadata,
+                summary: validated.summary,
+                transcript: transcriptText,
+                timestamp: Date.now(),
+                sources: validated.sources
             };
 
             const isLocalUser = user?.id?.startsWith('local-');
@@ -1001,12 +989,15 @@ export const BulkExtractView = ({ user }: { user: UserProfile | null }) => {
 
             setQueue(prev => {
                 const updated = [...prev];
-                updated[index] = { ...item, status: 'completed', title: result.metadata.title };
+                updated[index] = { ...item, status: 'completed', title: validated.metadata.title || item.title };
                 return updated;
             });
 
-        } catch (e) {
-            const errorMsg = handleGeminiError(e);
+        } catch (e: any) {
+            const msg = e?.message || '';
+            const errorMsg = (msg.includes('transcript') || msg.includes('Transcript') || msg.startsWith('Invalid') || msg.startsWith('AI returned'))
+                ? msg
+                : handleGeminiError(e);
             setQueue(prev => {
                 const updated = [...prev];
                 updated[index] = { ...item, status: 'error', error: errorMsg };

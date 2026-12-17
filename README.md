@@ -64,7 +64,7 @@ Prerequisites: Node.js
 - Paid plans are not yet available: checkout is disabled until a real payment provider is integrated, so the Subscription view is a plan comparison only and no payment is collected. Everyone currently uses the Free plan.
 - Client-side bring-your-own-key: keys saved in Settings live in your browser's local storage, and `VITE_` keys are embedded in the built bundle. Both are suitable for personal/local use only; do not deploy publicly with your own keys embedded.
 - Firebase is optional (guest mode works without it), but before any public deployment with Firebase you must configure API key restrictions and strict Firestore/Storage security rules (see Security notes).
-- Summaries need a transcript: videos without captions, or whose transcript cannot be fetched, cannot be summarized.
+- Summaries are generated only from a real fetched transcript. If no transcript is available (no captions, missing/invalid transcript token, or rate limit), the app shows an explicit error and generates no summary, rather than asking the AI to guess the video's content or metadata. AI responses are validated before display, and the video ID always comes from your URL, never from the model.
 
 ## Security notes
 
